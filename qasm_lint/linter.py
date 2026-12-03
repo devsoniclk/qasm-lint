@@ -1,0 +1,169 @@
+"""Line/statement level OpenQASM 2/3 linter. Covers the flat gate-level subset
+that compilers emit (declarations, gate calls, measure, reset, barrier). Control
+flow, subroutines and custom gate bodies are skipped, not interpreted."""
+from __future__ import annotations
+import re
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Set, Tuple
+
+GATE_ARITY = {"id": 1, "x": 1, "y": 1, "z": 1, "h": 1, "s": 1, "sdg": 1, "t": 1, "tdg": 1, "sx": 1, "sxdg": 1,
+              "rx": 1, "ry": 1, "rz": 1, "u": 1, "u1": 1, "u2": 1, "u3": 1, "p": 1, "U": 1,
+              "cx": 2, "CX": 2, "cy": 2, "cz": 2, "ch": 2, "swap": 2, "crx": 2, "cry": 2, "crz": 2, "cp": 2,
+              "cu1": 2, "cu3": 2, "ecr": 2, "rzz": 2, "rxx": 2, "iswap": 2, "ccx": 3, "cswap": 3}
+TWO_Q_NS_DEFAULT = 300.0
+ONE_Q_NS_DEFAULT = 35.0
+MEAS_NS_DEFAULT = 1000.0
+SKIP_BLOCK = re.compile(r"^\s*(gate|def|if|for|while|box|cal|defcal)\b")
+
+
+@dataclass
+class Finding:
+    code: str
+    severity: str  # error | warning | info
+    line: int
+    message: str
+
+    def __str__(self):
+        return f"{self.line}: {self.severity.upper()} {self.code} {self.message}"
+
+
+def _strip_comments(src: str) -> str:
+    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def _statements(src: str) -> List[Tuple[int, str]]:
+    out, buf, start, line, depth = [], "", 1, 1, 0
+    for ch in _strip_comments(src):
+        if not buf.strip():
+            start = line
+        if ch == "\n":
+            line += 1
+        if ch == "{":
+            depth += 1
+        if ch == "}":
+            depth -= 1
+            if depth == 0:
+                out.append((start, buf + ch)); buf = ""; continue
+        buf += ch
+        if ch == ";" and depth == 0:
+            out.append((start, buf)); buf = ""
+    if buf.strip():
+        out.append((start, buf))
+    return [(n, s.strip()) for n, s in out if s.strip()]
+
+
+OPERAND = re.compile(r"([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")
+
+
+def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float] = None,
+         one_q_ns: float = ONE_Q_NS_DEFAULT, two_q_ns: float = TWO_Q_NS_DEFAULT, meas_ns: float = MEAS_NS_DEFAULT) -> List[Finding]:
+    f: List[Finding] = []
+    qregs: Dict[str, int] = {}
+    cregs: Dict[str, int] = {}
+    used: Set[Tuple[str, int]] = set()
+    measured: Dict[Tuple[str, int], int] = {}
+    clock: Dict[Tuple[str, int], float] = {}
+    custom: Set[str] = set()
+    stmts = _statements(src)
+    if not stmts or not stmts[0][1].startswith("OPENQASM"):
+        f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
+    nat = set(native) if native else None
+
+    def resolve(tok: str, line: int, regs: Dict[str, int], kind: str) -> List[Tuple[str, int]]:
+        m = OPERAND.fullmatch(tok.strip())
+        if not m:
+            f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
+        name, idx = m.group(1), m.group(2)
+        if name not in regs:
+            f.append(Finding("Q001", "error", line, f"undeclared {kind} register '{name}'")); return []
+        if idx is None:
+            return [(name, i) for i in range(regs[name])]
+        i = int(idx)
+        if i >= regs[name]:
+            f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {regs[name]})")); return []
+        return [(name, i)]
+
+    for line, s in stmts:
+        if s.startswith(("OPENQASM", "include")):
+            continue
+        if SKIP_BLOCK.match(s):
+            g = re.match(r"\s*gate\s+([A-Za-z_]\w*)", s)
+            if g:
+                custom.add(g.group(1))
+            continue
+        m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+)\s*\])?\s+([A-Za-z_]\w*)\s*;", s) or None
+        if m:
+            (qregs if m.group(1) == "qubit" else cregs)[m.group(3)] = int(m.group(2) or 1); continue
+        m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
+        if m:
+            (qregs if m.group(1) == "qreg" else cregs)[m.group(2)] = int(m.group(3)); continue
+        m = re.fullmatch(r"measure\s+(.+?)\s*->\s*(.+?)\s*;", s) or re.fullmatch(r"(?P<c>.+?)\s*=\s*measure\s+(?P<q>.+?)\s*;", s)
+        if m:
+            q = m.group("q") if "q" in m.groupdict() and m.groupdict().get("q") else m.group(1)
+            c = m.group("c") if m.groupdict().get("c") else m.group(2)
+            qs = resolve(q, line, qregs, "quantum"); resolve(c, line, cregs, "classical")
+            for b in qs:
+                used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
+            continue
+        m = re.fullmatch(r"(reset|barrier)\s*(.*?)\s*;", s)
+        if m:
+            targets = [t for t in m.group(2).split(",") if t.strip()] if m.group(2) else []
+            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else list(clock)
+            if m.group(1) == "reset":
+                for b in bits:
+                    measured.pop(b, None); used.add(b)
+            else:
+                t = max((clock.get(b, 0.0) for b in bits), default=0.0)
+                for b in bits:
+                    clock[b] = t
+            continue
+        m = re.fullmatch(r"([A-Za-z_]\w*)\s*(\([^)]*\))?\s+(.+?)\s*;", s)
+        if not m:
+            f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
+        gate, ops = m.group(1), [o for o in m.group(3).split(",")]
+        if gate not in GATE_ARITY and gate not in custom:
+            f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
+        if nat is not None and gate not in nat:
+            f.append(Finding("Q005", "warning", line, f"gate '{gate}' is not in the target native set {sorted(nat)}"))
+        if gate in GATE_ARITY and len(ops) != GATE_ARITY[gate]:
+            f.append(Finding("Q013", "error", line, f"'{gate}' takes {GATE_ARITY[gate]} qubit(s), got {len(ops)}"))
+        resolved = [resolve(o, line, qregs, "quantum") for o in ops]
+        if any(not r for r in resolved):
+            continue
+        singles = [r[0] for r in resolved if len(r) == 1]
+        if len(ops) > 1 and len(set(singles)) < len(singles):
+            f.append(Finding("Q006", "error", line, f"'{gate}' uses the same qubit twice"))
+        bits = [b for r in resolved for b in r]
+        for b in bits:
+            used.add(b)
+            if b in measured:
+                f.append(Finding("Q004", "warning", line, f"gate on {b[0]}[{b[1]}] after measurement on line {measured[b]} without reset"))
+        dur = two_q_ns if len(ops) >= 2 else one_q_ns
+        if len(ops) >= 2:
+            t = max(clock.get(b, 0.0) for b in bits) + dur
+            for b in bits:
+                clock[b] = t
+        else:
+            for b in bits:
+                clock[b] = clock.get(b, 0.0) + dur
+    for name, n in qregs.items():
+        for i in range(n):
+            if (name, i) not in used:
+                f.append(Finding("Q003", "info", 1, f"qubit {name}[{i}] is declared but never used"))
+    if qregs and not measured and not any(x.code == "Q004" for x in f):
+        f.append(Finding("Q009", "info", 1, "circuit never measures any qubit"))
+    if t2_us is not None and clock:
+        worst = max(clock.values()) / 1000.0
+        if worst > t2_us:
+            f.append(Finding("Q007", "warning", 1, f"estimated duration {worst:.3f} us exceeds T2 budget {t2_us} us; results will be dominated by decoherence"))
+    return sorted(f, key=lambda x: (x.line, x.code))
+
+
+def duration_us(src: str, **kw) -> float:
+    """Critical-path estimate in microseconds (same timing model as Q007)."""
+    res = lint(src, t2_us=0.0, **kw)
+    for x in res:
+        if x.code == "Q007":
+            return float(x.message.split()[2])
+    return 0.0

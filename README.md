@@ -1,0 +1,37 @@
+# qasm-lint
+
+**Catch quantum circuit bugs before you pay for hardware time.**
+
+Quantum jobs are queued, expensive and noisy, so a wrong circuit can waste hours and still return plausible-looking histograms. `qasm-lint` statically checks OpenQASM 2 and 3 circuits the way a linter checks code.
+
+```bash
+pip install git+https://github.com/devsoniclk/qasm-lint
+qasm-lint examples/bell_bugs.qasm --native ibm --t2-us 100
+```
+
+```
+examples/bell_bugs.qasm:6: ERROR Q006 'cx' uses the same qubit twice
+examples/bell_bugs.qasm:9: WARNING Q004 gate on q[0] after measurement on line 8 without reset
+examples/bell_bugs.qasm:10: ERROR Q002 index q[4] out of range (size 3)
+```
+
+## Rules
+
+| code | severity | check |
+|---|---|---|
+| Q001 | error | undeclared register |
+| Q002 | error | index out of range |
+| Q003 | info | qubit declared but never used |
+| Q004 | warning | gate after mid-circuit measurement without `reset` |
+| Q005 | warning | gate outside the target's native set (`--native ibm\|ionq\|rigetti` or a list) |
+| Q006 | error | multi-qubit gate uses the same qubit twice |
+| Q007 | warning | critical-path duration exceeds your T2 coherence budget (`--t2-us`) |
+| Q008 | warning | missing `OPENQASM` header |
+| Q009 | info | circuit never measures |
+| Q012 / Q013 | warning / error | unknown gate / wrong number of qubits |
+
+Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); adjust them in the API for your device. Native gate presets are approximations: check your provider's current backend list.
+
+Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions are recognised; control flow and subroutine bodies are skipped, not interpreted.
+
+`--format json` for tooling, `--fail-on error|warning|never` for CI. Zero dependencies, Python 3.9+. MIT.

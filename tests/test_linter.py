@@ -1,0 +1,55 @@
+import subprocess, sys, unittest
+from pathlib import Path
+from qasm_lint.linter import lint, duration_us
+
+EX = Path(__file__).resolve().parents[1] / "examples" / "bell_bugs.qasm"
+GOOD = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+creg c[2];
+h q[0];
+cx q[0],q[1];
+measure q -> c;
+"""
+
+
+def codes(src, **kw):
+    return {f.code for f in lint(src, **kw)}
+
+
+class T(unittest.TestCase):
+    def test_clean_qasm2(self):
+        self.assertEqual(codes(GOOD), set())
+
+    def test_example_bugs(self):
+        c = codes(EX.read_text())
+        self.assertTrue({"Q006", "Q004", "Q002", "Q003"} <= c, c)
+
+    def test_undeclared_and_arity(self):
+        self.assertIn("Q001", codes("OPENQASM 3; qubit[1] q; h r[0];"))
+        self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; cx q[0];"))
+
+    def test_reset_clears_measure(self):
+        src = "OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; reset q[0]; x q[0]; c[0] = measure q[0];"
+        self.assertNotIn("Q004", codes(src))
+
+    def test_native_and_header(self):
+        self.assertIn("Q005", codes(GOOD, native=["rz", "sx", "ecr"]))
+        self.assertIn("Q008", codes("qubit[1] q; h q[0];"))
+
+    def test_t2_budget(self):
+        body = "OPENQASM 3; qubit[2] q; bit[2] c;" + "cx q[0], q[1];" * 400 + "c = measure q;"
+        self.assertIn("Q007", codes(body.replace("bit[2] c;", "bit[2] c;"), t2_us=50))
+        self.assertAlmostEqual(duration_us(GOOD), (35 + 300 + 1000) / 1000, places=3)
+
+    def test_gate_definition_skipped(self):
+        src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
+        self.assertEqual(codes(src), set())
+
+    def test_cli_exit(self):
+        p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

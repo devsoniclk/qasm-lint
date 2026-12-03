@@ -1,0 +1,36 @@
+from __future__ import annotations
+import argparse, json, sys
+from . import __version__
+from .linter import lint
+
+NATIVE = {"ibm": ["rz", "sx", "x", "ecr", "cz", "id"], "ionq": ["rx", "ry", "rz", "rxx", "u"], "rigetti": ["rx", "rz", "cz", "iswap"]}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="qasm-lint", description="Static checks for OpenQASM 2/3 circuits.")
+    ap.add_argument("files", nargs="+")
+    ap.add_argument("--native", help="comma gate list or preset: " + ",".join(NATIVE))
+    ap.add_argument("--t2-us", type=float, help="coherence budget in microseconds")
+    ap.add_argument("--format", choices=["text", "json"], default="text")
+    ap.add_argument("--fail-on", choices=["error", "warning", "never"], default="error")
+    ap.add_argument("--version", action="version", version=__version__)
+    a = ap.parse_args(argv)
+    native = NATIVE.get(a.native, a.native.split(",")) if a.native else None
+    allf, out = [], {}
+    for path in a.files:
+        with open(path) as fh:
+            res = lint(fh.read(), native=native, t2_us=a.t2_us)
+        allf += res; out[path] = [x.__dict__ for x in res]
+        if a.format == "text":
+            for x in res:
+                print(f"{path}:{x}")
+    if a.format == "json":
+        print(json.dumps(out, indent=2))
+    elif not allf:
+        print("no findings")
+    levels = {"error": {"error"}, "warning": {"error", "warning"}, "never": set()}[a.fail_on]
+    return 1 if any(x.severity in levels for x in allf) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
