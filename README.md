@@ -30,6 +30,7 @@ examples/bell_bugs.qasm:10: ERROR Q002 index q[4] out of range (size 3)
 | Q009 | info | circuit never measures |
 | Q012 / Q013 | warning / error | unknown gate / wrong number of qubits |
 | Q014 | error | `measure` writes a different number of qubits than classical bits |
+| Q015 | error | a gate broadcasts over registers of different sizes |
 
 Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); adjust them in the API for your device. Native gate presets are approximations: check your provider's current backend list.
 

@@ -180,9 +180,17 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
         resolved = [resolve(o, line, qregs, "quantum") for o in ops]
         if any(not r for r in resolved):
             continue
-        singles = [r[0] for r in resolved if len(r) == 1]
-        if len(ops) > 1 and len(set(singles)) < len(singles):
-            f.append(Finding("Q006", "error", line, f"'{gate}' uses the same qubit twice"))
+        widths = {len(r) for r in resolved if len(r) > 1}
+        if len(widths) > 1:
+            f.append(Finding("Q015", "error", line,
+                             f"'{gate}' broadcasts over registers of different sizes {sorted(widths)}"))
+        elif len(ops) > 1:
+            n = widths.pop() if widths else 1
+            for k in range(n):  # broadcasting pairs the k-th qubit of every register operand
+                group = [r[k] if len(r) > 1 else r[0] for r in resolved]
+                if len(set(group)) < len(group):
+                    f.append(Finding("Q006", "error", line, f"'{gate}' uses the same qubit twice"))
+                    break
         bits = [b for r in resolved for b in r]
         for b in bits:
             used.add(b)
