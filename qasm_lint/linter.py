@@ -87,6 +87,16 @@ def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
     return name, params, m.group(1)
 
 
+DURATION = re.compile(r"((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(ns|us|\u00b5s|\u03bcs|ms|s)")
+NS_PER = {"ns": 1.0, "us": 1e3, "\u00b5s": 1e3, "\u03bcs": 1e3, "ms": 1e6, "s": 1e9}
+
+
+def _duration_ns(text: str) -> Optional[float]:
+    """Nanoseconds for a literal like '100ns' or '1.5us'; None for 'dt' units or expressions."""
+    m = DURATION.fullmatch(text.strip())
+    return float(m.group(1)) * NS_PER[m.group(2)] if m else None
+
+
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
 OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")  # $n: OpenQASM 3 physical qubit
 
@@ -184,6 +194,15 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             ever_measured = ever_measured or bool(qs)
             for b in qs:
                 used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
+            continue
+        m = re.fullmatch(r"delay\s*\[([^\]]*)\]\s*(.*?)\s*;", s)
+        if m:  # OpenQASM 3 'delay[100ns] q[0];' idles the qubits (all of them when none are named)
+            targets = [t for t in m.group(2).split(",") if t.strip()]
+            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)]
+            ns = _duration_ns(m.group(1))
+            if ns is not None:
+                for b in bits:
+                    clock[b] = clock.get(b, 0.0) + ns
             continue
         m = re.fullmatch(r"(reset|barrier)\s*(.*?)\s*;", s)
         if m:
