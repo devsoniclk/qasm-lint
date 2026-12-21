@@ -38,6 +38,13 @@ class T(unittest.TestCase):
         self.assertNotIn("Q009", codes(src))
         self.assertIn("Q009", codes("OPENQASM 3; qubit[1] q; h q[0];"))
 
+    def test_byte_order_mark_before_header(self):
+        self.assertEqual(codes("\ufeff" + GOOD), set())
+        p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", "-"], input=("\ufeff" + GOOD).encode("utf-8"),
+                           capture_output=True)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn(b"no findings", p.stdout)
+
     def test_native_and_header(self):
         self.assertIn("Q005", codes(GOOD, native=["rz", "sx", "ecr"]))
         self.assertIn("Q008", codes("qubit[1] q; h q[0];"))
