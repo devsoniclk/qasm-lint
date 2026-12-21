@@ -95,7 +95,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
     measured: Dict[Tuple[str, int], int] = {}
     ever_measured = False
     clock: Dict[Tuple[str, int], float] = {}
-    custom: Set[str] = set()
+    custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
     stmts = _statements(src)
     if not stmts or not stmts[0][1].startswith("OPENQASM"):
         f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
@@ -119,9 +119,9 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
         if s.startswith(("OPENQASM", "include")):
             continue
         if SKIP_BLOCK.match(s):
-            g = re.match(r"\s*gate\s+([A-Za-z_]\w*)", s)
+            g = re.match(r"\s*gate\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*([^{]*)\{", s)
             if g:
-                custom.add(g.group(1))
+                custom[g.group(1)] = len([a for a in g.group(2).split(",") if a.strip()])
             continue
         m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+)\s*\])?\s+([A-Za-z_]\w*)\s*;", s) or None
         if m:
@@ -172,8 +172,9 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
         if nat is not None and gate not in nat:
             f.append(Finding("Q005", "warning", line, f"gate '{gate}' is not in the target native set {sorted(nat)}"))
-        if gate in GATE_ARITY and len(ops) != GATE_ARITY[gate] + controls:
-            want = GATE_ARITY[gate] + controls
+        arity = custom.get(gate, GATE_ARITY.get(gate))
+        if arity is not None and len(ops) != arity + controls:
+            want = arity + controls
             label = f"'{gate}' with {controls} control(s)" if controls else f"'{gate}'"
             f.append(Finding("Q013", "error", line, f"{label} takes {want} qubit(s), got {len(ops)}"))
         resolved = [resolve(o, line, qregs, "quantum") for o in ops]
