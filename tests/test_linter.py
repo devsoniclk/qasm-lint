@@ -172,6 +172,18 @@ class T(unittest.TestCase):
         p = run(["-", "--native", "h, cx", "--fail-on", "warning"], GOOD)
         self.assertNotIn("Q005", p.stdout)
 
+    def test_cli_rejects_non_utf8_input_cleanly(self):
+        import os, tempfile
+        with tempfile.NamedTemporaryFile("wb", suffix=".qasm", delete=False) as fh:
+            fh.write(b"OPENQASM 2.0;\nqreg q[1]; // caf\xe9\n")
+        try:
+            p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", fh.name], capture_output=True, text=True)
+        finally:
+            os.unlink(fh.name)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("not valid UTF-8", p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+
     def test_cli_timing_flags(self):
         base = [sys.executable, "-m", "qasm_lint.cli", "-", "--t2-us", "2"]
         fast = subprocess.run(base, input=GOOD, capture_output=True, text=True)
