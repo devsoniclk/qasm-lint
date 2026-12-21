@@ -31,6 +31,9 @@ def main(argv=None) -> int:
         except OSError as e:
             print(f"qasm-lint: cannot read {path}: {e.strerror or e}", file=sys.stderr)
             return 2
+        except UnicodeDecodeError as e:
+            print(f"qasm-lint: cannot read {path}: not valid UTF-8 (byte {e.start})", file=sys.stderr)
+            return 2
         res = lint(text, native=native, t2_us=a.t2_us, one_q_ns=a.one_q_ns, two_q_ns=a.two_q_ns, meas_ns=a.meas_ns)
         allf += res; out[path] = [x.__dict__ for x in res]; by_path[path] = res
         if a.format == "text":
