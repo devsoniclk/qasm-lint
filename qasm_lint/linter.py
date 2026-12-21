@@ -82,6 +82,7 @@ def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
     return name, params, m.group(1)
 
 
+MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
 OPERAND = re.compile(r"([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")
 
 
@@ -155,6 +156,14 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
                 for b in bits:
                     clock[b] = t
             continue
+        controls = 0
+        while True:  # OpenQASM 3 gate modifiers: ctrl @, negctrl(n) @, inv @, pow(k) @
+            mod = MODIFIER.match(s)
+            if not mod:
+                break
+            if mod.group(1):
+                controls += int(mod.group(2) or 1)
+            s = s[mod.end():]
         call = _split_gate_call(s)
         if not call:
             f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
@@ -163,8 +172,10 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
         if nat is not None and gate not in nat:
             f.append(Finding("Q005", "warning", line, f"gate '{gate}' is not in the target native set {sorted(nat)}"))
-        if gate in GATE_ARITY and len(ops) != GATE_ARITY[gate]:
-            f.append(Finding("Q013", "error", line, f"'{gate}' takes {GATE_ARITY[gate]} qubit(s), got {len(ops)}"))
+        if gate in GATE_ARITY and len(ops) != GATE_ARITY[gate] + controls:
+            want = GATE_ARITY[gate] + controls
+            label = f"'{gate}' with {controls} control(s)" if controls else f"'{gate}'"
+            f.append(Finding("Q013", "error", line, f"{label} takes {want} qubit(s), got {len(ops)}"))
         resolved = [resolve(o, line, qregs, "quantum") for o in ops]
         if any(not r for r in resolved):
             continue

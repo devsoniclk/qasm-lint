@@ -33,6 +33,6 @@ examples/bell_bugs.qasm:10: ERROR Q002 index q[4] out of range (size 3)
 
 Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); adjust them in the API for your device. Native gate presets are approximations: check your provider's current backend list.
 
-Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions are recognised; control flow and subroutine bodies are skipped, not interpreted.
+Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions and OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) are recognised; control flow and subroutine bodies are skipped, not interpreted.
 
 `--format json` for tooling, `--fail-on error|warning|never` for CI. Zero dependencies, Python 3.9+. MIT.

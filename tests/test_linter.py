@@ -70,6 +70,13 @@ class T(unittest.TestCase):
         self.assertEqual(codes(src), set())
         self.assertIn("Q013", codes("OPENQASM 2.0; qreg q[3]; c3x q[0],q[1],q[2];"))
 
+    def test_gate_modifiers(self):
+        src = ("OPENQASM 3; qubit[3] q; bit[3] c; h q[0]; ctrl @ x q[0], q[1]; negctrl(2) @ x q[0], q[1], q[2];"
+               "inv @ s q[0]; pow(2) @ ctrl @ rz(pi/2) q[1], q[2]; c = measure q;")
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0];"))
+        self.assertIn("Q006", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0], q[0];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
