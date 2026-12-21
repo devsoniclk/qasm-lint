@@ -53,6 +53,32 @@ def _statements(src: str) -> List[Tuple[int, str]]:
     return [(n, s.strip()) for n, s in out if s.strip()]
 
 
+def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
+    """Split 'name(params) operands;' into its parts, allowing nested parentheses
+    in the parameter list, e.g. 'rz(2*(pi/4)) q[0];'."""
+    m = re.match(r"([A-Za-z_]\w*)(\s*)", s)
+    if not m:
+        return None
+    name, i, params = m.group(1), m.end(), ""
+    if i < len(s) and s[i] == "(":
+        depth, j = 0, i
+        while j < len(s):
+            depth += {"(": 1, ")": -1}.get(s[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        if depth:
+            return None
+        params, i = s[i:j + 1], j + 1
+    rest = s[i:]
+    if not params and not m.group(2):
+        return None  # a gate name must be followed by whitespace before its operands
+    m = re.fullmatch(r"\s*(.+?)\s*;", rest)
+    if not m:
+        return None
+    return name, params, m.group(1)
+
+
 OPERAND = re.compile(r"([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")
 
 
@@ -126,10 +152,10 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
                 for b in bits:
                     clock[b] = t
             continue
-        m = re.fullmatch(r"([A-Za-z_]\w*)\s*(\([^)]*\))?\s+(.+?)\s*;", s)
-        if not m:
+        call = _split_gate_call(s)
+        if not call:
             f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
-        gate, ops = m.group(1), [o for o in m.group(3).split(",")]
+        gate, ops = call[0], call[2].split(",")
         if gate not in GATE_ARITY and gate not in custom:
             f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
         if nat is not None and gate not in nat:
