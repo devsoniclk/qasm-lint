@@ -98,11 +98,14 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
         m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
             (qregs if m.group(1) == "qreg" else cregs)[m.group(2)] = int(m.group(3)); continue
-        m = re.fullmatch(r"measure\s+(.+?)\s*->\s*(.+?)\s*;", s) or re.fullmatch(r"(?P<c>.+?)\s*=\s*measure\s+(?P<q>.+?)\s*;", s)
+        m = (re.fullmatch(r"measure\s+(?P<q>.+?)\s*->\s*(?P<c>.+?)\s*;", s)
+             or re.fullmatch(r"(?P<c>.+?)\s*=\s*measure\s+(?P<q>.+?)\s*;", s)
+             or re.fullmatch(r"measure\s+(?P<q>[^;]+?)\s*;", s))
         if m:
-            q = m.group("q") if "q" in m.groupdict() and m.groupdict().get("q") else m.group(1)
-            c = m.group("c") if m.groupdict().get("c") else m.group(2)
-            qs = resolve(q, line, qregs, "quantum"); resolve(c, line, cregs, "classical")
+            q, c = m.group("q"), m.groupdict().get("c")
+            qs = resolve(q, line, qregs, "quantum")
+            if c is not None:
+                resolve(c, line, cregs, "classical")
             for b in qs:
                 used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
             continue
