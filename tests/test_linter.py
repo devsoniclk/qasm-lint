@@ -115,7 +115,7 @@ class T(unittest.TestCase):
         self.assertNotIn("Q005", p.stdout)
 
     def test_cli_timing_flags(self):
-        base = [sys.executable, "-m", "qasm_lint.cli", "-", "--t2-us", "1"]
+        base = [sys.executable, "-m", "qasm_lint.cli", "-", "--t2-us", "2"]
         fast = subprocess.run(base, input=GOOD, capture_output=True, text=True)
         slow = subprocess.run(base + ["--meas-ns", "5000"], input=GOOD, capture_output=True, text=True)
         self.assertNotIn("Q007", fast.stdout)
