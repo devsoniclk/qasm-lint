@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse, json, sys
 from . import __version__
 from .linter import MEAS_NS_DEFAULT, ONE_Q_NS_DEFAULT, TWO_Q_NS_DEFAULT, lint
+from .sarif import to_sarif
 
 NATIVE = {"ibm": ["rz", "sx", "x", "ecr", "cz", "id"], "ionq": ["rx", "ry", "rz", "rxx", "u"], "rigetti": ["rx", "rz", "cz", "iswap"]}
 
@@ -14,12 +15,12 @@ def main(argv=None) -> int:
     ap.add_argument("--one-q-ns", type=float, default=ONE_Q_NS_DEFAULT, help="one-qubit gate time for Q007 (default %(default)s)")
     ap.add_argument("--two-q-ns", type=float, default=TWO_Q_NS_DEFAULT, help="two-qubit gate time for Q007 (default %(default)s)")
     ap.add_argument("--meas-ns", type=float, default=MEAS_NS_DEFAULT, help="measurement time for Q007 (default %(default)s)")
-    ap.add_argument("--format", choices=["text", "json"], default="text")
+    ap.add_argument("--format", choices=["text", "json", "sarif"], default="text")
     ap.add_argument("--fail-on", choices=["error", "warning", "never"], default="error")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
     native = NATIVE.get(a.native, [g.strip() for g in a.native.split(",") if g.strip()]) if a.native else None
-    allf, out = [], {}
+    allf, out, by_path = [], {}, {}
     for path in a.files:
         try:
             if path == "-":
@@ -31,12 +32,14 @@ def main(argv=None) -> int:
             print(f"qasm-lint: cannot read {path}: {e.strerror or e}", file=sys.stderr)
             return 2
         res = lint(text, native=native, t2_us=a.t2_us, one_q_ns=a.one_q_ns, two_q_ns=a.two_q_ns, meas_ns=a.meas_ns)
-        allf += res; out[path] = [x.__dict__ for x in res]
+        allf += res; out[path] = [x.__dict__ for x in res]; by_path[path] = res
         if a.format == "text":
             for x in res:
                 print(f"{path}:{x}")
     if a.format == "json":
         print(json.dumps(out, indent=2))
+    elif a.format == "sarif":
+        print(json.dumps(to_sarif(by_path), indent=2))
     elif not allf:
         print("no findings")
     levels = {"error": {"error"}, "warning": {"error", "warning"}, "never": set()}[a.fail_on]
