@@ -9,7 +9,10 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 GATE_ARITY = {"id": 1, "x": 1, "y": 1, "z": 1, "h": 1, "s": 1, "sdg": 1, "t": 1, "tdg": 1, "sx": 1, "sxdg": 1,
               "rx": 1, "ry": 1, "rz": 1, "u": 1, "u1": 1, "u2": 1, "u3": 1, "p": 1, "U": 1,
               "cx": 2, "CX": 2, "cy": 2, "cz": 2, "ch": 2, "swap": 2, "crx": 2, "cry": 2, "crz": 2, "cp": 2,
-              "cu1": 2, "cu3": 2, "ecr": 2, "rzz": 2, "rxx": 2, "iswap": 2, "ccx": 3, "cswap": 3}
+              "cu1": 2, "cu3": 2, "ecr": 2, "rzz": 2, "rxx": 2, "iswap": 2, "ccx": 3, "cswap": 3,
+              # remaining gates defined in qelib1.inc (OpenQASM 2) and stdgates.inc (OpenQASM 3)
+              "u0": 1, "phase": 1, "csx": 2, "cu": 2, "cphase": 2, "rccx": 3,
+              "rc3x": 4, "c3x": 4, "c3sqrtx": 4, "c4x": 5}
 TWO_Q_NS_DEFAULT = 300.0
 ONE_Q_NS_DEFAULT = 35.0
 MEAS_NS_DEFAULT = 1000.0
