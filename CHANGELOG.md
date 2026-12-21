@@ -1,0 +1,35 @@
+# Changelog
+
+## 0.2.0 (2026-12-21)
+
+### New checks
+- Q014: `measure` writes a different number of qubits than classical bits.
+- Q015: a gate broadcasts over registers of different sizes.
+- Q016: a register name is declared twice; the first declaration is kept.
+
+### Better parsing
+- Bare OpenQASM 3 `measure q;` statements count as measurements.
+- Gate parameters with nested parentheses, such as `rz(2*(pi/4)) q[0];`, are parsed.
+- Every gate in `qelib1.inc` and `stdgates.inc` is known and arity checked.
+- OpenQASM 3 modifiers (`ctrl @`, `negctrl(n) @`, `inv @`, `pow(k) @`) are understood, including the control qubits they add.
+- Calls to gates defined in the file are checked against the definition's qubit count.
+
+### Fixes
+- Q009 no longer fires for circuits that measure a qubit and then reset it.
+- Q006 catches broadcast operands that pair a qubit with itself, such as `cx q, q;`.
+- Q003 points at the line that declares the register instead of line 1.
+- A bare `barrier;` synchronises every declared qubit, so the Q007 estimate is no longer too short.
+
+### Command line
+- `-` reads a circuit from standard input; an unreadable file exits 2 with a short message instead of a traceback.
+- `--native "h, cx"` ignores spaces around gate names.
+- `--one-q-ns`, `--two-q-ns` and `--meas-ns` set the Q007 timing model.
+- `--format sarif` writes SARIF 2.1.0 for GitHub code scanning.
+
+### Project
+- Requires Python 3.10 or newer; CI tests 3.10 to 3.14 and runs the installed console script.
+- The README example shows the command's real output.
+
+## 0.1.0
+
+- Initial release.
