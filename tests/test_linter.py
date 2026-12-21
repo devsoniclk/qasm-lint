@@ -75,6 +75,11 @@ class T(unittest.TestCase):
         q003 = [x for x in lint(src) if x.code == "Q003"]
         self.assertEqual([x.line for x in q003], [2])
 
+    def test_redeclared_register(self):
+        self.assertIn("Q016", codes("OPENQASM 2.0; qreg q[2]; qreg q[3];"))
+        self.assertIn("Q016", codes("OPENQASM 3; qubit[2] q; bit[2] q;"))
+        self.assertNotIn("Q016", codes("OPENQASM 3; qubit[2] q; bit[2] c;"))
+
     def test_broadcast_operands(self):
         self.assertIn("Q006", codes("OPENQASM 2.0; qreg q[2]; cx q, q;"))
         self.assertIn("Q006", codes("OPENQASM 2.0; qreg q[2]; cx q[0], q;"))
