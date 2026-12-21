@@ -122,6 +122,16 @@ class T(unittest.TestCase):
         found = {(x.code, x.line) for x in lint(src)}
         self.assertTrue({("Q011", 3), ("Q002", 4), ("Q006", 5)} <= found, found)
 
+    def test_physical_qubits(self):
+        src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\nbit[2] c;\nrz(pi/2) $0;\nsx $0;\necr $0, $1;\n"
+               "barrier $0, $1;\nc[0] = measure $0;\nc[1] = measure $1;\n")
+        self.assertEqual(codes(src), set())
+        q004 = [x for x in lint("OPENQASM 3; bit[1] c; c[0] = measure $2; x $2;") if x.code == "Q004"]
+        self.assertEqual([x.message for x in q004], ["gate on $2 after measurement on line 1 without reset"])
+        self.assertIn("Q006", codes("OPENQASM 3; cx $1, $1;"))
+        self.assertIn("Q009", codes("OPENQASM 3; h $0;"))
+        self.assertIn("Q010", codes("OPENQASM 3; h $0[1];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
