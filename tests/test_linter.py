@@ -47,6 +47,12 @@ class T(unittest.TestCase):
         self.assertIn("Q007", codes(body.replace("bit[2] c;", "bit[2] c;"), t2_us=50))
         self.assertAlmostEqual(duration_us(GOOD), (35 + 300 + 1000) / 1000, places=3)
 
+    def test_duration_is_not_rounded(self):
+        src = "OPENQASM 3; qubit[1] q; x q[0];"
+        self.assertAlmostEqual(duration_us(src, one_q_ns=0.4), 0.0004, places=9)
+        self.assertAlmostEqual(duration_us(src, one_q_ns=1.2345), 0.0012345, places=9)
+        self.assertEqual(duration_us("OPENQASM 3; qubit[1] q;"), 0.0)
+
     def test_bare_measure_statement(self):
         src = "OPENQASM 3; qubit[2] q; h q[0]; cx q[0], q[1]; measure q;"
         self.assertEqual(codes(src), set())
