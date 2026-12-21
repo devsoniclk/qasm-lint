@@ -10,10 +10,16 @@ qasm-lint examples/bell_bugs.qasm --native ibm --t2-us 100
 ```
 
 ```
+examples/bell_bugs.qasm:3: INFO Q003 qubit q[2] is declared but never used
+examples/bell_bugs.qasm:5: WARNING Q005 gate 'h' is not in the target native set ['cz', 'ecr', 'id', 'rz', 'sx', 'x']
+examples/bell_bugs.qasm:6: WARNING Q005 gate 'cx' is not in the target native set ['cz', 'ecr', 'id', 'rz', 'sx', 'x']
 examples/bell_bugs.qasm:6: ERROR Q006 'cx' uses the same qubit twice
+examples/bell_bugs.qasm:7: WARNING Q005 gate 'cx' is not in the target native set ['cz', 'ecr', 'id', 'rz', 'sx', 'x']
 examples/bell_bugs.qasm:9: WARNING Q004 gate on q[0] after measurement on line 8 without reset
 examples/bell_bugs.qasm:10: ERROR Q002 index q[4] out of range (size 3)
 ```
+
+The `Q005` lines say the circuit still needs transpiling for IBM hardware; the errors are real bugs. The command exits 1 because errors were found.
 
 ## Rules
 
