@@ -85,7 +85,11 @@ def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
 
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
-OPERAND = re.compile(r"([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")
+OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")  # $n: OpenQASM 3 physical qubit
+
+
+def _qubit(b: Tuple[str, int]) -> str:
+    return b[0] if b[0].startswith("$") else f"{b[0]}[{b[1]}]"
 
 
 def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float] = None,
@@ -105,6 +109,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     ever_measured = False
     clock: Dict[Tuple[str, int], float] = {}
     custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
+    physical: Set[str] = set()  # OpenQASM 3 hardware qubits ($0, $1, ...), which need no declaration
     stmts = _statements(src)
     if not stmts or not stmts[0][1].startswith("OPENQASM"):
         f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
@@ -115,6 +120,11 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         if not m:
             f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
         name, idx = m.group(1), m.group(2)
+        if name.startswith("$"):
+            if kind != "quantum" or idx is not None:
+                f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
+            physical.add(name)
+            return [(name, 0)]
         if name not in regs:
             f.append(Finding("Q001", "error", line, f"undeclared {kind} register '{name}'")); return []
         if idx is None:
@@ -164,7 +174,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         m = re.fullmatch(r"(reset|barrier)\s*(.*?)\s*;", s)
         if m:
             targets = [t for t in m.group(2).split(",") if t.strip()] if m.group(2) else []
-            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)]
+            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             if m.group(1) == "reset":
                 for b in bits:
                     measured.pop(b, None); used.add(b)
@@ -212,7 +222,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         for b in bits:
             used.add(b)
             if b in measured:
-                f.append(Finding("Q004", "warning", line, f"gate on {b[0]}[{b[1]}] after measurement on line {measured[b]} without reset"))
+                f.append(Finding("Q004", "warning", line, f"gate on {_qubit(b)} after measurement on line {measured[b]} without reset"))
         dur = two_q_ns if len(ops) >= 2 else one_q_ns
         if len(ops) >= 2:
             t = max(clock.get(b, 0.0) for b in bits) + dur
@@ -225,7 +235,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         for i in range(n):
             if (name, i) not in used:
                 f.append(Finding("Q003", "info", decl_line.get(name, 1), f"qubit {name}[{i}] is declared but never used"))
-    if qregs and not ever_measured:
+    if (qregs or physical) and not ever_measured:
         f.append(Finding("Q009", "info", 1, "circuit never measures any qubit"))
     worst = max(clock.values(), default=0.0) / 1000.0
     if t2_us is not None and worst > t2_us:
