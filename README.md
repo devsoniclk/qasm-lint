@@ -42,6 +42,7 @@ The `Q005` lines say the circuit still needs transpiling for IBM hardware; the e
 Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); set your device's numbers with `--one-q-ns`, `--two-q-ns` and `--meas-ns`, or the matching `lint()` arguments. Native gate presets are approximations: check your provider's current backend list.
 
 Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions, OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) and physical qubits (`$0`, `$1`, as in circuits transpiled for a backend) are recognised; control flow and subroutine bodies are skipped, not interpreted.
+Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions and OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) are recognised; OpenQASM 3 classical declarations such as `input float[64] theta;` are accepted, and a `const int` can size a register; control flow and subroutine bodies are skipped, not interpreted.
 
 `--format json` for tooling, `--format sarif` for GitHub code scanning (see below), `--fail-on error|warning|never` for CI, and `-` in place of a file name reads the circuit from standard input. Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 a file could not be read. Zero dependencies, Python 3.10+. MIT.
 
