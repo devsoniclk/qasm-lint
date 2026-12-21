@@ -43,4 +43,16 @@ Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gat
 
 Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions and OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) are recognised; control flow and subroutine bodies are skipped, not interpreted.
 
-`--format json` for tooling, `--fail-on error|warning|never` for CI, and `-` in place of a file name reads the circuit from standard input. Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 a file could not be read. Zero dependencies, Python 3.10+. MIT.
+`--format json` for tooling, `--format sarif` for GitHub code scanning (see below), `--fail-on error|warning|never` for CI, and `-` in place of a file name reads the circuit from standard input. Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 a file could not be read. Zero dependencies, Python 3.10+. MIT.
+
+## GitHub code scanning
+
+```yaml
+- run: pip install git+https://github.com/devsoniclk/qasm-lint
+- run: qasm-lint circuits/*.qasm --format sarif --fail-on never > qasm-lint.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: qasm-lint.sarif
+```
+
+Findings then show up as annotations on the pull request and in the Security tab.

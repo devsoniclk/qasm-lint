@@ -121,6 +121,20 @@ class T(unittest.TestCase):
         self.assertNotIn("Q007", fast.stdout)
         self.assertIn("Q007", slow.stdout)
 
+    def test_cli_sarif(self):
+        import json
+        p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX), "--format", "sarif"],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1)
+        log = json.loads(p.stdout)
+        self.assertEqual(log["version"], "2.1.0")
+        results = log["runs"][0]["results"]
+        q006 = [r for r in results if r["ruleId"] == "Q006"][0]
+        self.assertEqual(q006["level"], "error")
+        self.assertEqual(q006["locations"][0]["physicalLocation"]["region"]["startLine"], 6)
+        rule_ids = {r["id"] for r in log["runs"][0]["tool"]["driver"]["rules"]}
+        self.assertTrue({r["ruleId"] for r in results} <= rule_ids)
+
     def test_cli_exit(self):
         p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
         self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)
