@@ -116,6 +116,14 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {regs[name]})")); return []
         return [(name, i)]
 
+    def declare(name: str, size: int, quantum: bool, line: int) -> None:
+        if name in qregs or name in cregs:
+            f.append(Finding("Q016", "error", line,
+                             f"register '{name}' is already declared on line {decl_line[name]}"))
+            return
+        (qregs if quantum else cregs)[name] = size
+        decl_line[name] = line
+
     for line, s in stmts:
         if s.startswith(("OPENQASM", "include")):
             continue
@@ -126,12 +134,10 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             continue
         m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+)\s*\])?\s+([A-Za-z_]\w*)\s*;", s) or None
         if m:
-            (qregs if m.group(1) == "qubit" else cregs)[m.group(3)] = int(m.group(2) or 1)
-            decl_line[m.group(3)] = line; continue
+            declare(m.group(3), int(m.group(2) or 1), m.group(1) == "qubit", line); continue
         m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
-            (qregs if m.group(1) == "qreg" else cregs)[m.group(2)] = int(m.group(3))
-            decl_line[m.group(2)] = line; continue
+            declare(m.group(2), int(m.group(3)), m.group(1) == "qreg", line); continue
         m = (re.fullmatch(r"measure\s+(?P<q>.+?)\s*->\s*(?P<c>.+?)\s*;", s)
              or re.fullmatch(r"(?P<c>.+?)\s*=\s*measure\s+(?P<q>.+?)\s*;", s)
              or re.fullmatch(r"measure\s+(?P<q>[^;]+?)\s*;", s))
