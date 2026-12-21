@@ -53,6 +53,14 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(duration_us(src, one_q_ns=1.2345), 0.0012345, places=9)
         self.assertEqual(duration_us("OPENQASM 3; qubit[1] q;"), 0.0)
 
+    def test_delay_counts_towards_duration(self):
+        base = "OPENQASM 3; include \"stdgates.inc\"; qubit[2] q; bit[2] c; h q[0]; {} c = measure q;"
+        self.assertEqual(codes(base.format("delay[2us] q[0];")), set())
+        self.assertAlmostEqual(duration_us(base.format("delay[2us] q[0];")), (35 + 2000 + 1000) / 1000, places=6)
+        self.assertAlmostEqual(duration_us(base.format("delay[1.5e3ns];")), (1500 + 35 + 1000) / 1000, places=6)
+        self.assertAlmostEqual(duration_us(base.format("delay[100dt] q;")), (35 + 1000) / 1000, places=6)
+        self.assertIn("Q001", codes(base.format("delay[10ns] r[0];")))
+
     def test_bare_measure_statement(self):
         src = "OPENQASM 3; qubit[2] q; h q[0]; cx q[0], q[1]; measure q;"
         self.assertEqual(codes(src), set())
