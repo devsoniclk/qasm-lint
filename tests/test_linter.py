@@ -62,6 +62,14 @@ class T(unittest.TestCase):
         self.assertEqual(codes(src), set())
         self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; rz((pi)) q[0], q[1];"))
 
+    def test_full_standard_library_is_known(self):
+        src = ("OPENQASM 2.0; include \"qelib1.inc\"; qreg q[5]; creg c[5];"
+               "u0(1) q[0]; csx q[0],q[1]; cu(0,0,0,0) q[0],q[1]; rccx q[0],q[1],q[2];"
+               "c3x q[0],q[1],q[2],q[3]; c3sqrtx q[0],q[1],q[2],q[3]; c4x q[0],q[1],q[2],q[3],q[4];"
+               "measure q -> c;")
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q013", codes("OPENQASM 2.0; qreg q[3]; c3x q[0],q[1],q[2];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
