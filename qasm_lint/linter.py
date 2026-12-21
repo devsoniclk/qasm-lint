@@ -46,7 +46,8 @@ def _statements(src: str) -> List[Tuple[int, str]]:
             depth += 1
         if ch == "}":
             depth -= 1
-            if depth == 0:
+            if depth <= 0:  # an unmatched '}' must not swallow the rest of the file
+                depth = 0
                 out.append((start, buf + ch)); buf = ""; continue
         buf += ch
         if ch == ";" and depth == 0:

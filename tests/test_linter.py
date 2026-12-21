@@ -111,6 +111,11 @@ class T(unittest.TestCase):
         q011 = [x for x in lint("OPENQASM 3; qubit[1] q; f(q[0],\n  q[0]);") if x.code == "Q011"]
         self.assertEqual([x.message for x in q011], ["statement not checked: f(q[0], q[0]);"])
 
+    def test_stray_closing_brace_does_not_hide_the_rest(self):
+        src = "OPENQASM 2.0;\nqreg q[2];\n}\nh q[5];\ncx q[0],q[0];\n"
+        found = {(x.code, x.line) for x in lint(src)}
+        self.assertTrue({("Q011", 3), ("Q002", 4), ("Q006", 5)} <= found, found)
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
