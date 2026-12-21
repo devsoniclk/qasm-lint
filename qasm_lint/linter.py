@@ -17,6 +17,9 @@ TWO_Q_NS_DEFAULT = 300.0
 ONE_Q_NS_DEFAULT = 35.0
 MEAS_NS_DEFAULT = 1000.0
 SKIP_BLOCK = re.compile(r"^\s*(gate|def|if|for|while|box|cal|defcal)\b")
+# OpenQASM 3 classical declaration, e.g. 'input float[64] theta;' or 'const int n = 3;'
+CLASSICAL = re.compile(r"(?:(const|input|output)\s+)?(bool|int|uint|float|angle|complex|duration|stretch|array)\b"
+                       r"\s*(?:\[[^;]*?\])?\s*([A-Za-z_]\w*)\s*(?:=\s*(.+?))?\s*;")
 
 
 @dataclass
@@ -110,6 +113,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     clock: Dict[Tuple[str, int], float] = {}
     custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
     physical: Set[str] = set()  # OpenQASM 3 hardware qubits ($0, $1, ...), which need no declaration
+    consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
     stmts = _statements(src)
     if not stmts or not stmts[0][1].startswith("OPENQASM"):
         f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
@@ -150,9 +154,19 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             if g:
                 custom[g.group(1)] = len([a for a in g.group(2).split(",") if a.strip()])
             continue
-        m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+)\s*\])?\s+([A-Za-z_]\w*)\s*;", s) or None
+        m = CLASSICAL.fullmatch(s)
         if m:
-            declare(m.group(3), int(m.group(2) or 1), m.group(1) == "qubit", line); continue
+            value = (m.group(4) or "").strip()
+            if m.group(1) == "const" and m.group(2) in ("int", "uint"):
+                if value.isdigit():
+                    consts[m.group(3)] = int(value)
+                elif value in consts:
+                    consts[m.group(3)] = consts[value]
+            continue
+        m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+|[A-Za-z_]\w*)\s*\])?\s+([A-Za-z_]\w*)\s*;", s)
+        if m and (m.group(2) is None or m.group(2).isdigit() or m.group(2) in consts):
+            size = m.group(2) or "1"
+            declare(m.group(3), int(size) if size.isdigit() else consts[size], m.group(1) == "qubit", line); continue
         m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
             declare(m.group(2), int(m.group(3)), m.group(1) == "qreg", line); continue

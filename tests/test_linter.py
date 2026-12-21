@@ -132,6 +132,17 @@ class T(unittest.TestCase):
         self.assertIn("Q009", codes("OPENQASM 3; h $0;"))
         self.assertIn("Q010", codes("OPENQASM 3; h $0[1];"))
 
+    def test_classical_declarations(self):
+        src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\ninput float[64] theta;\noutput int[32] shots;\n"
+               "bool flag = true;\nduration d = 100ns;\ncomplex[float[64]] z;\nqubit[1] q;\nbit[1] c;\n"
+               "rz(theta) q[0];\nc[0] = measure q[0];\n")
+        self.assertEqual(codes(src), set())
+
+    def test_const_register_size(self):
+        src = "OPENQASM 3; const int n = 3; const uint[8] m = n; qubit[n] q; bit[m] c; h q[0]; c = measure q;"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q002", codes("OPENQASM 3; const int n = 2; qubit[n] q; h q[2];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
