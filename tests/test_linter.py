@@ -57,6 +57,11 @@ class T(unittest.TestCase):
         self.assertIn("Q014", codes("OPENQASM 3; qubit[2] q; bit[1] c; h q[0]; c = measure q;"))
         self.assertNotIn("Q014", codes("OPENQASM 3; qubit[2] q; bit[2] c; h q[0]; c[1] = measure q[0];"))
 
+    def test_nested_parameter_expressions(self):
+        src = "OPENQASM 3; qubit[2] q; bit[2] c; rz(2*(pi/4)) q[0]; u3(pi, (pi/2), -(pi)) q[1]; c = measure q;"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; rz((pi)) q[0], q[1];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
