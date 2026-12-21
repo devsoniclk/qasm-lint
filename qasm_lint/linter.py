@@ -63,6 +63,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
     cregs: Dict[str, int] = {}
     used: Set[Tuple[str, int]] = set()
     measured: Dict[Tuple[str, int], int] = {}
+    ever_measured = False
     clock: Dict[Tuple[str, int], float] = {}
     custom: Set[str] = set()
     stmts = _statements(src)
@@ -106,6 +107,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             qs = resolve(q, line, qregs, "quantum")
             if c is not None:
                 resolve(c, line, cregs, "classical")
+            ever_measured = ever_measured or bool(qs)
             for b in qs:
                 used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
             continue
@@ -154,7 +156,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
         for i in range(n):
             if (name, i) not in used:
                 f.append(Finding("Q003", "info", 1, f"qubit {name}[{i}] is declared but never used"))
-    if qregs and not measured and not any(x.code == "Q004" for x in f):
+    if qregs and not ever_measured:
         f.append(Finding("Q009", "info", 1, "circuit never measures any qubit"))
     if t2_us is not None and clock:
         worst = max(clock.values()) / 1000.0

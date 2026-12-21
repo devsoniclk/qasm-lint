@@ -33,6 +33,11 @@ class T(unittest.TestCase):
         src = "OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; reset q[0]; x q[0]; c[0] = measure q[0];"
         self.assertNotIn("Q004", codes(src))
 
+    def test_measure_then_reset_still_counts_as_measured(self):
+        src = "OPENQASM 3; qubit[1] q; bit[1] c; h q[0]; c[0] = measure q[0]; reset q[0];"
+        self.assertNotIn("Q009", codes(src))
+        self.assertIn("Q009", codes("OPENQASM 3; qubit[1] q; h q[0];"))
+
     def test_native_and_header(self):
         self.assertIn("Q005", codes(GOOD, native=["rz", "sx", "ecr"]))
         self.assertIn("Q008", codes("qubit[1] q; h q[0];"))
