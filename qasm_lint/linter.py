@@ -90,6 +90,12 @@ OPERAND = re.compile(r"([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")
 
 def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float] = None,
          one_q_ns: float = ONE_Q_NS_DEFAULT, two_q_ns: float = TWO_Q_NS_DEFAULT, meas_ns: float = MEAS_NS_DEFAULT) -> List[Finding]:
+    return _lint(src, native, t2_us, one_q_ns, two_q_ns, meas_ns)[0]
+
+
+def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
+          one_q_ns: float, two_q_ns: float, meas_ns: float) -> Tuple[List[Finding], float]:
+    """Run every check; also return the critical path length in microseconds."""
     f: List[Finding] = []
     qregs: Dict[str, int] = {}
     decl_line: Dict[str, int] = {}
@@ -221,17 +227,13 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
                 f.append(Finding("Q003", "info", decl_line.get(name, 1), f"qubit {name}[{i}] is declared but never used"))
     if qregs and not ever_measured:
         f.append(Finding("Q009", "info", 1, "circuit never measures any qubit"))
-    if t2_us is not None and clock:
-        worst = max(clock.values()) / 1000.0
-        if worst > t2_us:
-            f.append(Finding("Q007", "warning", 1, f"estimated duration {worst:.3f} us exceeds T2 budget {t2_us} us; results will be dominated by decoherence"))
-    return sorted(f, key=lambda x: (x.line, x.code))
+    worst = max(clock.values(), default=0.0) / 1000.0
+    if t2_us is not None and worst > t2_us:
+        f.append(Finding("Q007", "warning", 1, f"estimated duration {worst:.3f} us exceeds T2 budget {t2_us} us; results will be dominated by decoherence"))
+    return sorted(f, key=lambda x: (x.line, x.code)), worst
 
 
-def duration_us(src: str, **kw) -> float:
+def duration_us(src: str, native: Optional[Sequence[str]] = None, one_q_ns: float = ONE_Q_NS_DEFAULT,
+                two_q_ns: float = TWO_Q_NS_DEFAULT, meas_ns: float = MEAS_NS_DEFAULT) -> float:
     """Critical-path estimate in microseconds (same timing model as Q007)."""
-    res = lint(src, t2_us=0.0, **kw)
-    for x in res:
-        if x.code == "Q007":
-            return float(x.message.split()[2])
-    return 0.0
+    return _lint(src, native, None, one_q_ns, two_q_ns, meas_ns)[1]
