@@ -211,6 +211,13 @@ class T(unittest.TestCase):
         pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
         self.assertEqual(re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1), __version__)
 
+    def test_sarif_uri_is_percent_encoded(self):
+        from qasm_lint.sarif import to_sarif
+        found = lint("qreg q[1];")
+        log = to_sarif({"circuits/my bell #2.qasm": found, "-": found})
+        uris = [r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in log["runs"][0]["results"]]
+        self.assertEqual(set(uris), {"circuits/my%20bell%20%232.qasm", "stdin"})
+
     def test_cli_exit(self):
         p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
         self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)
