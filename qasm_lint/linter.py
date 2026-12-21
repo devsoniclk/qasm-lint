@@ -156,7 +156,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
         m = re.fullmatch(r"(reset|barrier)\s*(.*?)\s*;", s)
         if m:
             targets = [t for t in m.group(2).split(",") if t.strip()] if m.group(2) else []
-            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else list(clock)
+            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)]
             if m.group(1) == "reset":
                 for b in bits:
                     measured.pop(b, None); used.add(b)

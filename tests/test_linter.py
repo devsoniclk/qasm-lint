@@ -100,6 +100,10 @@ class T(unittest.TestCase):
         self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0];"))
         self.assertIn("Q006", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0], q[0];"))
 
+    def test_bare_barrier_syncs_every_declared_qubit(self):
+        src = "OPENQASM 3; qubit[2] q; bit[2] c;" + "x q[0];" * 10 + "barrier; x q[1]; c[1] = measure q[1];"
+        self.assertAlmostEqual(duration_us(src), (10 * 35 + 35 + 1000) / 1000, places=3)
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
