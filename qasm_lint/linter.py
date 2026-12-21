@@ -124,6 +124,8 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
     physical: Set[str] = set()  # OpenQASM 3 hardware qubits ($0, $1, ...), which need no declaration
     consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
+    if src.startswith("\ufeff"):  # editors on Windows often save UTF-8 with a byte order mark
+        src = src[1:]
     stmts = _statements(src)
     if not stmts or not stmts[0][1].startswith("OPENQASM"):
         f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
