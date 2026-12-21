@@ -1,6 +1,8 @@
 """SARIF 2.1.0 output, the format GitHub code scanning and most CI dashboards read."""
 from __future__ import annotations
+from pathlib import PurePath
 from typing import Dict, List
+from urllib.parse import quote
 
 from . import __version__
 from .linter import Finding
@@ -26,6 +28,11 @@ RULES = {
 LEVEL = {"error": "error", "warning": "warning", "info": "note"}
 
 
+def _uri(path: str) -> str:
+    """SARIF locations are URI references: use forward slashes and escape spaces, '#' and '%'."""
+    return "stdin" if path == "-" else quote(PurePath(path).as_posix())
+
+
 def to_sarif(results: Dict[str, List[Finding]]) -> dict:
     """Build a SARIF log from ``{path: findings}``."""
     rule_ids = sorted({f.code for fs in results.values() for f in fs} | set(RULES))
@@ -44,7 +51,7 @@ def to_sarif(results: Dict[str, List[Finding]]) -> dict:
                 "level": LEVEL.get(f.severity, "note"),
                 "message": {"text": f.message},
                 "locations": [{"physicalLocation": {
-                    "artifactLocation": {"uri": "stdin" if path == "-" else path},
+                    "artifactLocation": {"uri": _uri(path)},
                     "region": {"startLine": max(f.line, 1)},
                 }}],
             } for path, fs in results.items() for f in fs],
