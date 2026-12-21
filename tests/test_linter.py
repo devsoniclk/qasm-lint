@@ -42,6 +42,11 @@ class T(unittest.TestCase):
         self.assertIn("Q007", codes(body.replace("bit[2] c;", "bit[2] c;"), t2_us=50))
         self.assertAlmostEqual(duration_us(GOOD), (35 + 300 + 1000) / 1000, places=3)
 
+    def test_bare_measure_statement(self):
+        src = "OPENQASM 3; qubit[2] q; h q[0]; cx q[0], q[1]; measure q;"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q002", codes("OPENQASM 3; qubit[1] q; h q[0]; measure q[3];"))
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
