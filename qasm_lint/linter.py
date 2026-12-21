@@ -90,6 +90,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
          one_q_ns: float = ONE_Q_NS_DEFAULT, two_q_ns: float = TWO_Q_NS_DEFAULT, meas_ns: float = MEAS_NS_DEFAULT) -> List[Finding]:
     f: List[Finding] = []
     qregs: Dict[str, int] = {}
+    decl_line: Dict[str, int] = {}
     cregs: Dict[str, int] = {}
     used: Set[Tuple[str, int]] = set()
     measured: Dict[Tuple[str, int], int] = {}
@@ -125,10 +126,12 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             continue
         m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+)\s*\])?\s+([A-Za-z_]\w*)\s*;", s) or None
         if m:
-            (qregs if m.group(1) == "qubit" else cregs)[m.group(3)] = int(m.group(2) or 1); continue
+            (qregs if m.group(1) == "qubit" else cregs)[m.group(3)] = int(m.group(2) or 1)
+            decl_line[m.group(3)] = line; continue
         m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
-            (qregs if m.group(1) == "qreg" else cregs)[m.group(2)] = int(m.group(3)); continue
+            (qregs if m.group(1) == "qreg" else cregs)[m.group(2)] = int(m.group(3))
+            decl_line[m.group(2)] = line; continue
         m = (re.fullmatch(r"measure\s+(?P<q>.+?)\s*->\s*(?P<c>.+?)\s*;", s)
              or re.fullmatch(r"(?P<c>.+?)\s*=\s*measure\s+(?P<q>.+?)\s*;", s)
              or re.fullmatch(r"measure\s+(?P<q>[^;]+?)\s*;", s))
@@ -207,7 +210,7 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
     for name, n in qregs.items():
         for i in range(n):
             if (name, i) not in used:
-                f.append(Finding("Q003", "info", 1, f"qubit {name}[{i}] is declared but never used"))
+                f.append(Finding("Q003", "info", decl_line.get(name, 1), f"qubit {name}[{i}] is declared but never used"))
     if qregs and not ever_measured:
         f.append(Finding("Q009", "info", 1, "circuit never measures any qubit"))
     if t2_us is not None and clock:

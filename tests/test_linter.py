@@ -70,6 +70,11 @@ class T(unittest.TestCase):
         self.assertEqual(codes(src), set())
         self.assertIn("Q013", codes("OPENQASM 2.0; qreg q[3]; c3x q[0],q[1],q[2];"))
 
+    def test_unused_qubit_points_at_its_declaration(self):
+        src = "OPENQASM 3;\nqubit[2] q;\nbit[1] c;\nh q[0];\nc[0] = measure q[0];\n"
+        q003 = [x for x in lint(src) if x.code == "Q003"]
+        self.assertEqual([x.line for x in q003], [2])
+
     def test_broadcast_operands(self):
         self.assertIn("Q006", codes("OPENQASM 2.0; qreg q[2]; cx q, q;"))
         self.assertIn("Q006", codes("OPENQASM 2.0; qreg q[2]; cx q[0], q;"))
