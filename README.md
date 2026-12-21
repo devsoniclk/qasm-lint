@@ -37,4 +37,4 @@ Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gat
 
 Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions and OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) are recognised; control flow and subroutine bodies are skipped, not interpreted.
 
-`--format json` for tooling, `--fail-on error|warning|never` for CI. Zero dependencies, Python 3.9+. MIT.
+`--format json` for tooling, `--fail-on error|warning|never` for CI, and `-` in place of a file name reads the circuit from standard input. Exit codes: 0 clean, 1 findings at or above `--fail-on`, 2 a file could not be read. Zero dependencies, Python 3.9+. MIT.
