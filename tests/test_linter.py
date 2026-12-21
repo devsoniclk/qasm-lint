@@ -186,6 +186,12 @@ class T(unittest.TestCase):
         rule_ids = {r["id"] for r in log["runs"][0]["tool"]["driver"]["rules"]}
         self.assertTrue({r["ruleId"] for r in results} <= rule_ids)
 
+    def test_version_matches_pyproject(self):
+        import re
+        from qasm_lint import __version__
+        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+        self.assertEqual(re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1), __version__)
+
     def test_cli_exit(self):
         p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
         self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)
