@@ -8,18 +8,26 @@ NATIVE = {"ibm": ["rz", "sx", "x", "ecr", "cz", "id"], "ionq": ["rx", "ry", "rz"
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="qasm-lint", description="Static checks for OpenQASM 2/3 circuits.")
-    ap.add_argument("files", nargs="+")
+    ap.add_argument("files", nargs="+", help="OpenQASM files to check; '-' reads standard input")
     ap.add_argument("--native", help="comma gate list or preset: " + ",".join(NATIVE))
     ap.add_argument("--t2-us", type=float, help="coherence budget in microseconds")
     ap.add_argument("--format", choices=["text", "json"], default="text")
     ap.add_argument("--fail-on", choices=["error", "warning", "never"], default="error")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
-    native = NATIVE.get(a.native, a.native.split(",")) if a.native else None
+    native = NATIVE.get(a.native, [g.strip() for g in a.native.split(",") if g.strip()]) if a.native else None
     allf, out = [], {}
     for path in a.files:
-        with open(path) as fh:
-            res = lint(fh.read(), native=native, t2_us=a.t2_us)
+        try:
+            if path == "-":
+                text = sys.stdin.read()
+            else:
+                with open(path, encoding="utf-8") as fh:
+                    text = fh.read()
+        except OSError as e:
+            print(f"qasm-lint: cannot read {path}: {e.strerror or e}", file=sys.stderr)
+            return 2
+        res = lint(text, native=native, t2_us=a.t2_us)
         allf += res; out[path] = [x.__dict__ for x in res]
         if a.format == "text":
             for x in res:

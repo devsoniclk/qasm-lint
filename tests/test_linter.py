@@ -104,6 +104,16 @@ class T(unittest.TestCase):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
 
+    def test_cli_stdin_missing_file_and_native_list(self):
+        run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
+                                                    input=inp, capture_output=True, text=True)
+        p = run(["-"], GOOD)
+        self.assertEqual(p.returncode, 0, p.stderr); self.assertIn("no findings", p.stdout)
+        p = run(["does-not-exist.qasm"])
+        self.assertEqual(p.returncode, 2); self.assertIn("cannot read", p.stderr); self.assertNotIn("Traceback", p.stderr)
+        p = run(["-", "--native", "h, cx", "--fail-on", "warning"], GOOD)
+        self.assertNotIn("Q005", p.stdout)
+
     def test_cli_exit(self):
         p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
         self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)
