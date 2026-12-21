@@ -114,6 +114,13 @@ class T(unittest.TestCase):
         p = run(["-", "--native", "h, cx", "--fail-on", "warning"], GOOD)
         self.assertNotIn("Q005", p.stdout)
 
+    def test_cli_timing_flags(self):
+        base = [sys.executable, "-m", "qasm_lint.cli", "-", "--t2-us", "2"]
+        fast = subprocess.run(base, input=GOOD, capture_output=True, text=True)
+        slow = subprocess.run(base + ["--meas-ns", "5000"], input=GOOD, capture_output=True, text=True)
+        self.assertNotIn("Q007", fast.stdout)
+        self.assertIn("Q007", slow.stdout)
+
     def test_cli_exit(self):
         p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", str(EX)], capture_output=True, text=True)
         self.assertEqual(p.returncode, 1); self.assertIn("Q006", p.stdout)

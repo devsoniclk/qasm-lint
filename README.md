@@ -33,7 +33,7 @@ examples/bell_bugs.qasm:10: ERROR Q002 index q[4] out of range (size 3)
 | Q015 | error | a gate broadcasts over registers of different sizes |
 | Q016 | error | a register name is declared twice |
 
-Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); adjust them in the API for your device. Native gate presets are approximations: check your provider's current backend list.
+Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); set your device's numbers with `--one-q-ns`, `--two-q-ns` and `--meas-ns`, or the matching `lint()` arguments. Native gate presets are approximations: check your provider's current backend list.
 
 Scope: flat, gate-level circuits (what transpilers emit). Custom `gate` definitions and OpenQASM 3 modifiers (`ctrl @`, `negctrl @`, `inv @`, `pow(k) @`) are recognised; control flow and subroutine bodies are skipped, not interpreted.
 
