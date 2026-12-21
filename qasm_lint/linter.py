@@ -106,7 +106,10 @@ def lint(src: str, native: Optional[Sequence[str]] = None, t2_us: Optional[float
             q, c = m.group("q"), m.groupdict().get("c")
             qs = resolve(q, line, qregs, "quantum")
             if c is not None:
-                resolve(c, line, cregs, "classical")
+                cs = resolve(c, line, cregs, "classical")
+                if qs and cs and len(qs) != len(cs):
+                    f.append(Finding("Q014", "error", line,
+                                     f"measure writes {len(qs)} qubit(s) into {len(cs)} classical bit(s)"))
             ever_measured = ever_measured or bool(qs)
             for b in qs:
                 used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
