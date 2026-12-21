@@ -53,7 +53,8 @@ def _statements(src: str) -> List[Tuple[int, str]]:
             out.append((start, buf)); buf = ""
     if buf.strip():
         out.append((start, buf))
-    return [(n, s.strip()) for n, s in out if s.strip()]
+    # collapse whitespace so a statement written over several lines parses like one line
+    return [(n, " ".join(s.split())) for n, s in out if s.strip()]
 
 
 def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
