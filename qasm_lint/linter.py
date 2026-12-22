@@ -136,9 +136,9 @@ def _duration_ns(text: str) -> Optional[float]:
     return float(m.group(1)) * NS_PER[m.group(2)] if m else None
 
 
-def _branch_body(s: str) -> Optional[Tuple[int, str]]:
+def _branch_body(s: str) -> Optional[Tuple[int, str, str]]:
     """For 'if (cond) stmt;', 'if (cond) { ... }' or 'else ...', return where the
-    guarded code starts in s and the code itself (braces removed)."""
+    guarded code starts in s, the code itself (braces removed) and the condition ('' for else)."""
     m = re.match(r"if\s*\(", s)
     if m:
         depth, j = 1, m.end()
@@ -147,17 +147,22 @@ def _branch_body(s: str) -> Optional[Tuple[int, str]]:
             j += 1
         if depth:
             return None
+        cond = s[m.end():j - 1]
     else:
         m = re.match(r"else\b", s)
         if not m:
             return None
-        j = m.end()
+        j, cond = m.end(), ""
     while j < len(s) and s[j].isspace():
         j += 1
     body = s[j:]
     if body.startswith("{") and body.endswith("}"):
-        return j + 1, body[1:-1]
-    return j, body
+        return j + 1, body[1:-1], cond
+    return j, body, cond
+
+
+# a condition that tests one register or bit, as in OpenQASM 2 'c==1' or OpenQASM 3 'c[0]', '!c[0]' or 'c != 0'
+CONDITION = re.compile(r"!?\s*(.+?)\s*(?:(?:==|!=|<=|>=|<|>)\s*(?:-?\d+|true|false))?")
 
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
@@ -202,6 +207,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
     physical: Set[str] = set()  # OpenQASM 3 hardware qubits ($0, $1, ...), which need no declaration
     consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
+    classical: Set[str] = set()  # OpenQASM 3 classical variables such as 'int n;', which a condition may test
     aliases: Dict[str, Tuple[str, List[Tuple[str, int]]]] = {}  # 'let' name -> (kind, bits it stands for)
     if src.startswith("\ufeff"):  # editors on Windows often save UTF-8 with a byte order mark
         src = src[1:]
@@ -261,7 +267,12 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             continue
         branch = _branch_body(s)
         if branch is not None:  # check the guarded statements; they may or may not run
-            at, body = branch
+            at, body, cond = branch
+            c = CONDITION.fullmatch(cond.strip())
+            name = OPERAND.fullmatch(c.group(1)) if c else None
+            if name and name.group(1) not in classical | set(consts) | {"true", "false"} \
+                    and not name.group(1).startswith("$"):
+                resolve(c.group(1), line, cregs, "classical")  # a typo here would make the branch test nothing
             first = line + s[:at].count("\n")
             work += [(first + n - 1, b, True) for n, b in reversed(_statements(body, collapse=False))]
             continue
@@ -278,6 +289,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             continue
         m = CLASSICAL.fullmatch(s)
         if m:
+            classical.add(m.group(3))
             value = (m.group(4) or "").strip()
             if m.group(1) == "const" and m.group(2) in ("int", "uint"):
                 if value.isdigit():

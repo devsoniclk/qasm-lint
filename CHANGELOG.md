@@ -17,6 +17,7 @@
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ### Fixes
+- The register an `if` tests is checked, so `if(cc==1) x q[0];` with no register `cc` is Q001 and `if (c[2])` on a two bit register is Q002; a branch on a misspelt register used to pass silently.
 - `//`, `/*` and `;` inside a quoted string, as in `include "lib//gates.inc";`, no longer start a comment or end the statement, which used to hide the declarations that followed.
 - A `delay` with no operands also idles physical qubits such as `$0`, so the Q007 estimate for transpiled circuits includes it.
 
