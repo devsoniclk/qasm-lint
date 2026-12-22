@@ -156,8 +156,9 @@ def _branch_body(s: str) -> Optional[Tuple[int, str]]:
 
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
-# a register, a physical qubit '$0', one qubit 'q[2]', or an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]'
-OPERAND = re.compile(r"(\$\d+|[^\W\d]\w*)\s*(?:\[\s*(\d+)\s*(?::\s*(\d+)\s*(?::\s*(\d+)\s*)?)?\])?")
+# a register, a physical qubit '$0', one qubit 'q[2]', or an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]';
+# OpenQASM 3 indices may be negative and count from the end, so 'q[-1]' is the last qubit
+OPERAND = re.compile(r"(\$\d+|[^\W\d]\w*)\s*(?:\[\s*(-?\d+)\s*(?::\s*(-?\d+)\s*(?::\s*(-?\d+)\s*)?)?\])?")
 
 
 def _qubit(b: Tuple[str, int]) -> str:
@@ -209,16 +210,20 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             f.append(Finding("Q001", "error", line, f"undeclared {kind} register '{name}'")); return []
         if idx is None:
             return seq
+        n = len(seq)
         if m.group(3) is None:
             picks = [int(idx)]
-        else:  # inclusive slice start:stop or start:step:stop
+        else:  # inclusive slice start:stop or start:step:stop; the step may be negative
+            start = int(idx)
             step, stop = (1, int(m.group(3))) if m.group(4) is None else (int(m.group(3)), int(m.group(4)))
-            picks = list(range(int(idx), stop + 1, step)) if step else []
+            start, stop = (v + n if v < 0 else v for v in (start, stop))
+            picks = list(range(start, stop + (1 if step > 0 else -1), step)) if step else []
             if not picks:
                 f.append(Finding("Q010", "error", line, f"empty range in operand '{tok.strip()}'")); return []
+            picks = [i - n if i < 0 else i for i in picks]  # report an out of range start as written
         for i in picks:
-            if i >= len(seq):
-                f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {len(seq)})")); return []
+            if not -n <= i < n:
+                f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {n})")); return []
         return [seq[i] for i in picks]
 
     def declare(name: str, size: int, quantum: bool, line: int) -> None:
