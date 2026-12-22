@@ -336,6 +336,20 @@ class T(unittest.TestCase):
         src = "OPENQASM 3;\nqubit[2] q;\nx q[0];\nbox {\n  x q[0];\n  nop q[1];\n}\nx q[1];\n"
         self.assertAlmostEqual(duration_us(src), 0.105)
 
+    def test_qubits_used_in_skipped_statements_are_not_unused(self):
+        src = ("OPENQASM 3.0;\nqubit[2] q;\nqubit[2] spare;\nbit[2] c;\n"
+               "for uint i in [0:1] {\n  h q[i];\n  c[i] = measure q[i];\n}\n")
+        # the loop body is not interpreted, but q is used and measured there; spare really is unused
+        self.assertEqual([(x.code, x.message) for x in lint(src)],
+                         [("Q003", "qubit spare[0] is declared but never used"),
+                          ("Q003", "qubit spare[1] is declared but never used")])
+        self.assertEqual(codes("OPENQASM 3.0;\nqubit q;\nbit c;\nwhile (c == 0) { h q; c = measure q; }\n"), set())
+        # a subroutine call or a switch is not checked (Q011), but it does use the qubits it names
+        src = "OPENQASM 3.0;\nqubit[2] q;\ndef f(qubit a) -> bit { return measure a; }\nbit b = f(q[0]);\nf(q[1]);\n"
+        self.assertEqual(codes(src), {"Q011"})
+        src = "OPENQASM 3.1;\nqubit q;\nbit c;\nint i = 0;\nswitch (i) { case 0 { c = measure q; } }\n"
+        self.assertEqual(codes(src), {"Q011"})
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)

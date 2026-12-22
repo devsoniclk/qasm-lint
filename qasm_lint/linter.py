@@ -274,6 +274,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
     classical: Set[str] = set()  # OpenQASM 3 classical variables such as 'int n;', which a condition may test
     aliases: Dict[str, Tuple[str, List[Tuple[str, int]]]] = {}  # 'let' name -> (kind, bits it stands for)
+    measuring_defs: Set[str] = set()  # subroutines whose body measures
     if src.startswith("\ufeff"):  # editors on Windows often save UTF-8 with a byte order mark
         src = src[1:]
     stmts = _statements(src, collapse=False)
@@ -336,6 +337,17 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         body = ", ".join(map(str, vals)) if braces else ":".join(map(str, vals))
         return f"{m.group(1)}[{{{body}}}]" if braces else f"{m.group(1)}[{body}]"
 
+    def skipped_use(s: str) -> bool:
+        """A statement that is not interpreted (a loop, 'switch', a subroutine call) still uses the
+        qubit registers it names, so they are not unused; return whether it measures."""
+        for name in re.findall(r"(?<![\w$])[^\W\d]\w*", s):
+            if aliases.get(name, ("",))[0] == "quantum":
+                used.update(aliases[name][1])
+            elif name in qregs:
+                used.update((name, i) for i in range(qregs[name]))
+        calls = set(re.findall(r"([^\W\d]\w*)\s*\(", s))
+        return bool(re.search(r"\bmeasure\b", s) or calls & measuring_defs)
+
     def declare(name: str, size: int, quantum: bool, line: int) -> None:
         if name in qregs or name in cregs or name in aliases:
             f.append(Finding("Q016", "error", line,
@@ -385,6 +397,11 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             g = re.match(r"\s*gate\s+([^\W\d]\w*)\s*(?:\([^)]*\))?\s*([^{]*)\{", s)
             if g:
                 custom[g.group(1)] = len([a for a in g.group(2).split(",") if a.strip()])
+            d = re.match(r"def\s+([^\W\d]\w*)", s)
+            if d and re.search(r"\bmeasure\b", s):
+                measuring_defs.add(d.group(1))  # a call to it measures the qubits it is given
+            if re.match(r"(for|while)\b", s):
+                ever_measured = skipped_use(s) or ever_measured
             continue
         m = re.fullmatch(r"opaque\s+([^\W\d]\w*)\s*(?:\([^)]*\))?\s*([^;]*?)\s*;", s)
         if m:  # OpenQASM 2 gate declared without a body
@@ -483,6 +500,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             s = s[mod.end():]
         call = _split_gate_call(s)
         if not call:
+            ever_measured = skipped_use(s) or ever_measured
             f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
         gate, ops = call[0], _operands(call[2]) if call[2] else []
         if gate not in GATE_ARITY and gate not in custom:

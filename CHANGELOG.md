@@ -20,6 +20,7 @@
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ### Fixes
+- Qubits used only inside a `for` or `while` loop, a `switch` or a subroutine call are no longer reported as Q003 unused, and a `measure` there keeps Q009 quiet; those statements are still not interpreted.
 - A slice with a mistyped bound, such as `q[0:10000000000]`, is reported as Q002 at once; the linter used to build the whole range first, which took seconds or ran out of memory.
 - Integer `const` expressions such as `q[SIZE - 2]`, `qubit[n + 1] q;` and `const int m = n + 1;` are evaluated, as OpenQASM 3 requires; an index written with a const used to be a Q010 error and a size written as an expression left the register undeclared.
 - The register an `if` tests is checked, so `if(cc==1) x q[0];` with no register `cc` is Q001 and `if (c[2])` on a two bit register is Q002; a branch on a misspelt register used to pass silently.
