@@ -52,9 +52,14 @@ def _suppressions(src: str) -> Dict[int, Set[str]]:
     return out
 
 
+# OpenQASM 3 pragmas ('pragma ...' or '#pragma ...') and annotations ('@reversible') run to the
+# end of their line and have no ';', so they must not be glued onto the statement that follows
+DIRECTIVE = re.compile(r"^[ \t]*(?:#?pragma\b|@[A-Za-z_][\w.]*)[^\n]*", re.M)
+
+
 def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
     out, buf, start, line, depth = [], "", 1, 1, 0
-    for ch in _strip_comments(src):
+    for ch in DIRECTIVE.sub("", _strip_comments(src)):
         if not buf.strip():
             start = line
         if ch == "\n":

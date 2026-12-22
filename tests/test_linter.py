@@ -138,6 +138,11 @@ class T(unittest.TestCase):
         q011 = [x for x in lint("OPENQASM 3; qubit[1] q; f(q[0],\n  q[0]);") if x.code == "Q011"]
         self.assertEqual([x.message for x in q011], ["statement not checked: f(q[0], q[0]);"])
 
+    def test_pragmas_and_annotations_end_at_the_line(self):
+        src = ("OPENQASM 3.0;\n#pragma braket verbatim\nqubit[2] q;\nbit[2] c;\npragma noise off\n"
+               "@reversible\ngate g a { x a; }\nh q[5];\ng q[0];\ncx q[0], q[1];\nc = measure q;\n")
+        self.assertEqual([(x.code, x.line) for x in lint(src)], [("Q002", 8)])
+
     def test_stray_closing_brace_does_not_hide_the_rest(self):
         src = "OPENQASM 2.0;\nqreg q[2];\n}\nh q[5];\ncx q[0],q[0];\n"
         found = {(x.code, x.line) for x in lint(src)}
