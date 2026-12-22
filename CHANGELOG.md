@@ -7,6 +7,7 @@
 
 ### Better parsing
 - OpenQASM 2 `opaque` gate declarations are accepted, and calls to the declared gate are arity checked.
+- Statements under `if` and `else`, including the OpenQASM 2 form `if(c==1) x q[1];`, are checked; a gate conditioned on a measurement is not reported as Q004.
 
 ## 0.2.0 (2026-12-21)
 

@@ -164,6 +164,21 @@ class T(unittest.TestCase):
         self.assertEqual(codes(src), set())
         self.assertIn("Q002", codes("OPENQASM 3; const int n = 2; qubit[n] q; h q[2];"))
 
+    def test_conditional_statements_are_checked(self):
+        qasm2 = "OPENQASM 2.0;\nqreg q[2];\ncreg c[2];\nh q[0];\nmeasure q[0] -> c[0];\nif(c==1) x q[7];\nmeasure q[1] -> c[1];\n"
+        self.assertEqual([(x.code, x.line) for x in lint(qasm2)], [("Q002", 6)])
+        qasm3 = ("OPENQASM 3.0;\nqubit[3] q;\nbit[3] c;\nh q[0];\nc[0] = measure q[0];\nif (c[0]) {\n  x q[1];\n"
+                 "  cx q[1];\n} else if (c[1]) {\n  z q[1];\n} else {\n  if (c[2]) {\n    y q[9];\n  }\n}\nc = measure q;\n")
+        self.assertEqual([(x.code, x.line) for x in lint(qasm3)], [("Q013", 8), ("Q002", 13)])
+
+    def test_feed_forward_is_not_gate_after_measurement(self):
+        src = "OPENQASM 2.0; qreg q[2]; creg c[2]; h q[0]; measure q[0] -> c[0]; if(c==1) x q[0]; if(c==1) x q[1];"
+        self.assertEqual(codes(src), set())  # q[1] is used inside the branch, and x q[0] is feed-forward
+        self.assertNotIn("Q004", codes("OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; if (c[0]) { x q[0]; }"))
+        self.assertIn("Q004", codes("OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; if (c[0]) { reset q[0]; } h q[0];"))
+        q004 = [x for x in lint("OPENQASM 3; bit[1] c; c[0] = measure $2; if (c[0]) { reset $2; } x $2;") if x.code == "Q004"]
+        self.assertEqual([x.message for x in q004], ["gate on $2 after measurement on line 1 without reset"])
+
     def test_inline_suppression(self):
         src = ("OPENQASM 3.0;\nqubit[2] q; // qasm-lint: disable=Q003\nbit[1] c;\nc[0] = measure q[0];\n"
                "/* reuse the\n   qubit */ x q[0]; // qasm-lint: disable = Q004, Q012\nfoo q[0];\n")
