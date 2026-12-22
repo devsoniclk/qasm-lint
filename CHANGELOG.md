@@ -13,6 +13,9 @@
 - OpenQASM 3 `extern` and `defcalgrammar` declarations are accepted instead of being reported as unknown gates with unparseable operands.
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
+### Fixes
+- A `delay` with no operands also idles physical qubits such as `$0`, so the Q007 estimate for transpiled circuits includes it.
+
 ## 0.2.0 (2026-12-21)
 
 ### New checks
