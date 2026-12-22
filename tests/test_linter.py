@@ -159,6 +159,15 @@ class T(unittest.TestCase):
                "rz(theta) q[0];\nc[0] = measure q[0];\n")
         self.assertEqual(codes(src), set())
 
+    def test_bit_declarations_with_io_or_initializer(self):
+        src = ("OPENQASM 3.0;\ninput bit[1] flag;\noutput bit[2] c;\nqubit[3] q;\nbit[1] r = \"0\";\nh q[0];\n"
+               "c = measure q[0:1];\nbit last = measure q[2];\nr[0] = measure q[2];\n")
+        self.assertEqual(codes(src), set())
+        self.assertEqual(codes("OPENQASM 3; qubit[2] q; h q[0]; bit[2] c = measure q;"), set())
+        self.assertIn("Q014", codes("OPENQASM 3; qubit[2] q; h q[0]; bit[1] c = measure q;"))
+        self.assertIn("Q016", codes("OPENQASM 3; qubit[1] q; bit[1] q = measure q;"))
+        self.assertIn("Q011", codes("OPENQASM 3; qubit[1] q = 0; h q;"))
+
     def test_const_register_size(self):
         src = "OPENQASM 3; const int n = 3; const uint[8] m = n; qubit[n] q; bit[m] c; h q[0]; c = measure q;"
         self.assertEqual(codes(src), set())
