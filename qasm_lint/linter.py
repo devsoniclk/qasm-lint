@@ -36,9 +36,15 @@ class Finding:
         return f"{self.line}: {self.severity.upper()} {self.code} {self.message}"
 
 
+# a quoted string (as in 'include "lib//gates.inc";') is text, so comment markers in it start no comment
+STRING_OR_COMMENT = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'|/\*.*?\*/|//[^\n]*", re.S)
+
+
 def _strip_comments(src: str) -> str:
-    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
-    return re.sub(r"//[^\n]*", "", src)
+    def drop(m: re.Match) -> str:
+        t = m.group(0)
+        return t if t[0] in "\"'" else "\n" * t.count("\n")
+    return STRING_OR_COMMENT.sub(drop, src)
 
 
 # codes are separated by commas or spaces; anything after the last code is a free form reason
@@ -61,12 +67,17 @@ DIRECTIVE = re.compile(r"^[ \t]*(?:#?pragma\b|@[^\W\d][\w.]*)[^\n]*", re.M)
 
 
 def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
-    out, buf, start, line, depth = [], "", 1, 1, 0
+    out, buf, start, line, depth, quote = [], "", 1, 1, 0, ""
     for ch in DIRECTIVE.sub("", _strip_comments(src)):
         if not buf.strip():
             start = line
         if ch == "\n":
             line += 1
+            quote = ""  # a string never spans lines
+        if quote or ch in "\"'":  # braces and ';' inside a quoted string are text
+            quote = "" if ch == quote else (quote or ch)
+            buf += ch
+            continue
         if ch == "{":
             depth += 1
         if ch == "}":

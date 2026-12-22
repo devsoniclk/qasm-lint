@@ -140,6 +140,13 @@ class T(unittest.TestCase):
         q011 = [x for x in lint("OPENQASM 3; qubit[1] q; f(q[0],\n  q[0]);") if x.code == "Q011"]
         self.assertEqual([x.message for x in q011], ["statement not checked: f(q[0], q[0]);"])
 
+    def test_comment_markers_and_semicolons_inside_strings(self):
+        tail = "qubit[2] q;\nbit[2] c;\nh q[5];\ncx q[0], q[1];\nc = measure q;\n"
+        for head in ('include "lib//gates.inc";', 'include "x/*y.inc";', 'defcalgrammar "open;pulse";',
+                     "include 'lib//gates.inc';"):
+            found = [(x.code, x.line) for x in lint("OPENQASM 3.0;\n" + head + "\n" + tail)]
+            self.assertEqual(found, [("Q002", 5)], head)
+
     def test_pragmas_and_annotations_end_at_the_line(self):
         src = ("OPENQASM 3.0;\n#pragma braket verbatim\nqubit[2] q;\nbit[2] c;\npragma noise off\n"
                "@reversible\ngate g a { x a; }\nh q[5];\ng q[0];\ncx q[0], q[1];\nc = measure q;\n")
