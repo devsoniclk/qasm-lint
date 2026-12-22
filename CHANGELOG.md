@@ -9,6 +9,7 @@
 - OpenQASM 2 `opaque` gate declarations are accepted, and calls to the declared gate are arity checked.
 - Statements under `if` and `else`, including the OpenQASM 2 form `if(c==1) x q[1];`, are checked; a gate conditioned on a measurement is not reported as Q004.
 - OpenQASM 3 `bit` declarations marked `input` or `output` or given a value, including `bit[2] c = measure q;`, are understood; the measurement in the initializer is checked like any other.
+- OpenQASM 3 pragma lines such as `#pragma braket verbatim` and annotations such as `@reversible` end at the line break, so they no longer swallow the statement after them.
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ## 0.2.0 (2026-12-21)
