@@ -309,6 +309,14 @@ class T(unittest.TestCase):
         # a name that is not a const is still an operand qasm-lint cannot read
         self.assertIn("Q010", codes("OPENQASM 3;\nqubit[2] q;\nx q[i];\nmeasure q;\n"))
 
+    def test_huge_slice_bound_is_reported_quickly(self):
+        import time
+        t = time.perf_counter()
+        found = lint("OPENQASM 3;\nqubit[2] q;\nx q[0:100000000];\nmeasure q;\n")
+        self.assertLess(time.perf_counter() - t, 1.0)  # used to build the whole range first
+        self.assertEqual([(x.code, x.message) for x in found], [("Q002", "index q[2] out of range (size 2)")])
+        self.assertEqual(codes("OPENQASM 3;\nqubit[4] q;\nx q[3:-1:0];\nmeasure q;\n"), set())
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)

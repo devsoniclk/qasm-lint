@@ -307,14 +307,17 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             start = int(idx)
             step, stop = (1, int(m.group(3))) if m.group(4) is None else (int(m.group(3)), int(m.group(4)))
             start, stop = (v + n if v < 0 else v for v in (start, stop))
-            picks = list(range(start, stop + (1 if step > 0 else -1), step)) if step else []
-            if not picks:
+            rng = range(start, stop + (1 if step > 0 else -1), step) if step else range(0)
+            if not rng:
                 f.append(Finding("Q010", "error", line, f"empty range in operand '{tok.strip()}'")); return []
-            picks = [i - n if i < 0 else i for i in picks]  # report an out of range start as written
+            # lazily, so a mistyped bound such as q[0:10000000000] stops at the first bad index
+            picks = (i - n if i < 0 else i for i in rng)  # report an out of range start as written
+        out = []
         for i in picks:
             if not -n <= i < n:
                 f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {n})")); return []
-        return [seq[i] for i in picks]
+            out.append(seq[i])
+        return out
 
     def fold_index(tok: str) -> str:
         """Rewrite const expressions inside the brackets of an operand as numbers."""
