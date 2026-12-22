@@ -129,6 +129,13 @@ class T(unittest.TestCase):
         self.assertIn("Q013", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0];"))
         self.assertIn("Q006", codes("OPENQASM 3; qubit[2] q; ctrl @ x q[0], q[0];"))
 
+    def test_global_phase_gate(self):
+        src = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\ngphase(pi/2);\nctrl @ gphase(pi) q[0];\nh q[1];\nc = measure q;\n"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q013", codes("OPENQASM 3; qubit[1] q; gphase(pi) q[0];"))
+        self.assertEqual(codes("OPENQASM 3; gphase(pi);", native=["rz"]), set())  # a global phase is not run
+        self.assertIn("Q005", codes("OPENQASM 3; qubit[1] q; ctrl @ gphase(pi) q[0];", native=["rz"]))
+
     def test_bare_barrier_syncs_every_declared_qubit(self):
         src = "OPENQASM 3; qubit[2] q; bit[2] c;" + "x q[0];" * 10 + "barrier; x q[1]; c[1] = measure q[1];"
         self.assertAlmostEqual(duration_us(src), (10 * 35 + 35 + 1000) / 1000, places=3)

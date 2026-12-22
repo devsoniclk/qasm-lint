@@ -13,7 +13,9 @@ GATE_ARITY = {"id": 1, "x": 1, "y": 1, "z": 1, "h": 1, "s": 1, "sdg": 1, "t": 1,
               "cu1": 2, "cu3": 2, "ecr": 2, "rzz": 2, "rxx": 2, "iswap": 2, "ccx": 3, "cswap": 3,
               # remaining gates defined in qelib1.inc (OpenQASM 2) and stdgates.inc (OpenQASM 3)
               "u0": 1, "phase": 1, "csx": 2, "cu": 2, "cphase": 2, "rccx": 3,
-              "rc3x": 4, "c3x": 4, "c3sqrtx": 4, "c4x": 5}
+              "rc3x": 4, "c3x": 4, "c3sqrtx": 4, "c4x": 5,
+              # OpenQASM 3 built in global phase: 'gphase(pi);', or 'ctrl @ gphase(a) q[0];' for a relative phase
+              "gphase": 0}
 # OpenQASM 3 identifiers may start with any Unicode letter (exporters write parameters such as 'θ'),
 # so every name below is matched as [^\W\d]\w*: a letter or '_' followed by word characters
 TWO_Q_NS_DEFAULT = 300.0
@@ -118,6 +120,8 @@ def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
             return None
         params, i = s[i:j + 1], j + 1
     rest = s[i:]
+    if params and rest.strip() == ";" and GATE_ARITY.get(name) == 0:
+        return name, params, ""  # the built in 'gphase(pi);' acts on no qubits
     if not params and not m.group(2):
         return None  # a gate name must be followed by whitespace before its operands
     m = re.fullmatch(r"\s*(.+?)\s*;", rest)
@@ -373,10 +377,10 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         call = _split_gate_call(s)
         if not call:
             f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
-        gate, ops = call[0], _operands(call[2])
+        gate, ops = call[0], _operands(call[2]) if call[2] else []
         if gate not in GATE_ARITY and gate not in custom:
             f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
-        if nat is not None and gate not in nat:
+        if nat is not None and gate not in nat and ops:  # a bare global phase never runs on the device
             f.append(Finding("Q005", "warning", line, f"gate '{gate}' is not in the target native set {sorted(nat)}"))
         arity = custom.get(gate, GATE_ARITY.get(gate))
         if arity is not None and len(ops) != arity + controls:
