@@ -11,6 +11,7 @@
 - OpenQASM 3 `bit` declarations marked `input` or `output` or given a value, including `bit[2] c = measure q;`, are understood; the measurement in the initializer is checked like any other.
 - OpenQASM 3 pragma lines such as `#pragma braket verbatim` and annotations such as `@reversible` end at the line break, so they no longer swallow the statement after them.
 - OpenQASM 3 `extern` and `defcalgrammar` declarations are accepted instead of being reported as unknown gates with unparseable operands.
+- Names may contain non ASCII letters, as OpenQASM 3 allows, so a parameter written `input float[64] θ;` and used as `rz(θ) q[0];` is no longer an unknown gate with an unparseable operand.
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ### Fixes

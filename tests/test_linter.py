@@ -180,6 +180,13 @@ class T(unittest.TestCase):
                "cal { extern port d0; }\nqubit[1] q;\nbit[1] c;\nh q[0];\nc[0] = measure q[0];\n")
         self.assertEqual(codes(src), set())
 
+    def test_unicode_identifiers(self):
+        src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\ninput float[64] \u03b8;\ngate r\u03c6(\u03c6) a { rz(\u03c6) a; }\n"
+               "qubit[2] q;\nqubit \u03b1;\nbit[3] c;\nrz(\u03b8) q[0];\nr\u03c6(\u03b8) q[1];\ncx q[0], \u03b1;\n"
+               "c[0:1] = measure q;\nc[2] = measure \u03b1;\n")
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q002", codes("OPENQASM 3; qubit[2] \u03b1; h \u03b1[3];"))
+
     def test_const_register_size(self):
         src = "OPENQASM 3; const int n = 3; const uint[8] m = n; qubit[n] q; bit[m] c; h q[0]; c = measure q;"
         self.assertEqual(codes(src), set())

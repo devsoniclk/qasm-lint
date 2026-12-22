@@ -14,13 +14,15 @@ GATE_ARITY = {"id": 1, "x": 1, "y": 1, "z": 1, "h": 1, "s": 1, "sdg": 1, "t": 1,
               # remaining gates defined in qelib1.inc (OpenQASM 2) and stdgates.inc (OpenQASM 3)
               "u0": 1, "phase": 1, "csx": 2, "cu": 2, "cphase": 2, "rccx": 3,
               "rc3x": 4, "c3x": 4, "c3sqrtx": 4, "c4x": 5}
+# OpenQASM 3 identifiers may start with any Unicode letter (exporters write parameters such as 'θ'),
+# so every name below is matched as [^\W\d]\w*: a letter or '_' followed by word characters
 TWO_Q_NS_DEFAULT = 300.0
 ONE_Q_NS_DEFAULT = 35.0
 MEAS_NS_DEFAULT = 1000.0
 SKIP_BLOCK = re.compile(r"^\s*(gate|def|if|for|while|box|cal|defcal)\b")
 # OpenQASM 3 classical declaration, e.g. 'input float[64] theta;' or 'const int n = 3;'
 CLASSICAL = re.compile(r"(?:(const|input|output)\s+)?(bool|int|uint|float|angle|complex|duration|stretch|array)\b"
-                       r"\s*(?:\[[^;]*?\])?\s*([A-Za-z_]\w*)\s*(?:=\s*(.+?))?\s*;")
+                       r"\s*(?:\[[^;]*?\])?\s*([^\W\d]\w*)\s*(?:=\s*(.+?))?\s*;")
 
 
 @dataclass
@@ -55,7 +57,7 @@ def _suppressions(src: str) -> Dict[int, Set[str]]:
 
 # OpenQASM 3 pragmas ('pragma ...' or '#pragma ...') and annotations ('@reversible') run to the
 # end of their line and have no ';', so they must not be glued onto the statement that follows
-DIRECTIVE = re.compile(r"^[ \t]*(?:#?pragma\b|@[A-Za-z_][\w.]*)[^\n]*", re.M)
+DIRECTIVE = re.compile(r"^[ \t]*(?:#?pragma\b|@[^\W\d][\w.]*)[^\n]*", re.M)
 
 
 def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
@@ -85,7 +87,7 @@ def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
 def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
     """Split 'name(params) operands;' into its parts, allowing nested parentheses
     in the parameter list, e.g. 'rz(2*(pi/4)) q[0];'."""
-    m = re.match(r"([A-Za-z_]\w*)(\s*)", s)
+    m = re.match(r"([^\W\d]\w*)(\s*)", s)
     if not m:
         return None
     name, i, params = m.group(1), m.end(), ""
@@ -144,7 +146,7 @@ def _branch_body(s: str) -> Optional[Tuple[int, str]]:
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
 # a register, a physical qubit '$0', one qubit 'q[2]', or an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]'
-OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*(?::\s*(\d+)\s*(?::\s*(\d+)\s*)?)?\])?")
+OPERAND = re.compile(r"(\$\d+|[^\W\d]\w*)\s*(?:\[\s*(\d+)\s*(?::\s*(\d+)\s*(?::\s*(\d+)\s*)?)?\])?")
 
 
 def _qubit(b: Tuple[str, int]) -> str:
@@ -229,11 +231,11 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             continue
         s = " ".join(s.split())
         if SKIP_BLOCK.match(s):
-            g = re.match(r"\s*gate\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*([^{]*)\{", s)
+            g = re.match(r"\s*gate\s+([^\W\d]\w*)\s*(?:\([^)]*\))?\s*([^{]*)\{", s)
             if g:
                 custom[g.group(1)] = len([a for a in g.group(2).split(",") if a.strip()])
             continue
-        m = re.fullmatch(r"opaque\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*([^;]*?)\s*;", s)
+        m = re.fullmatch(r"opaque\s+([^\W\d]\w*)\s*(?:\([^)]*\))?\s*([^;]*?)\s*;", s)
         if m:  # OpenQASM 2 gate declared without a body
             custom[m.group(1)] = len([a for a in m.group(2).split(",") if a.strip()]); continue
         if re.match(r"(extern|defcalgrammar)\b", s):  # OpenQASM 3 classical function and pulse grammar declarations
@@ -247,7 +249,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 elif value in consts:
                     consts[m.group(3)] = consts[value]
             continue
-        m = re.fullmatch(r"(?:(input|output)\s+)?(qubit|bit)\s*(?:\[\s*(\d+|[A-Za-z_]\w*)\s*\])?\s+([A-Za-z_]\w*)"
+        m = re.fullmatch(r"(?:(input|output)\s+)?(qubit|bit)\s*(?:\[\s*(\d+|[^\W\d]\w*)\s*\])?\s+([^\W\d]\w*)"
                          r"\s*(?:=\s*(.+?)\s*)?;", s)
         if m and (m.group(2) == "bit" or not (m.group(1) or m.group(5))) \
                 and (m.group(3) is None or m.group(3).isdigit() or m.group(3) in consts):
@@ -257,7 +259,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             if not re.match(r"measure\b", init):
                 continue
             s = f"{m.group(4)} = {init};"  # 'bit[2] c = measure q;' declares c, then measures into it
-        m = re.fullmatch(r"let\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*;", s)
+        m = re.fullmatch(r"let\s+([^\W\d]\w*)\s*=\s*(.+?)\s*;", s)
         if m:  # OpenQASM 3 alias: 'let q = all[0:1];', 'let ab = a ++ b;'
             parts = [p.strip() for p in m.group(2).split("++")]
             base = OPERAND.match(parts[0])
@@ -271,7 +273,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 aliases[m.group(1)] = (kind, [b for g in got for b in g])
                 decl_line[m.group(1)] = line
             continue
-        m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
+        m = re.fullmatch(r"(qreg|creg)\s+([^\W\d]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
             declare(m.group(2), int(m.group(3)), m.group(1) == "qreg", line); continue
         m = (re.fullmatch(r"measure\s+(?P<q>.+?)\s*->\s*(?P<c>.+?)\s*;", s)
