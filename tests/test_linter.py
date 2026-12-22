@@ -67,6 +67,8 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(duration_us(base.format("delay[1.5e3ns];")), (1500 + 35 + 1000) / 1000, places=6)
         self.assertAlmostEqual(duration_us(base.format("delay[100dt] q;")), (35 + 1000) / 1000, places=6)
         self.assertIn("Q001", codes(base.format("delay[10ns] r[0];")))
+        physical = "OPENQASM 3; bit[1] c; x $0; delay[1ms]; c[0] = measure $0;"
+        self.assertAlmostEqual(duration_us(physical), (35 + 1e6 + 1000) / 1000, places=6)
 
     def test_bare_measure_statement(self):
         src = "OPENQASM 3; qubit[2] q; h q[0]; cx q[0], q[1]; measure q;"

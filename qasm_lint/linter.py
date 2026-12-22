@@ -292,7 +292,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         m = re.fullmatch(r"delay\s*\[([^\]]*)\]\s*(.*?)\s*;", s)
         if m:  # OpenQASM 3 'delay[100ns] q[0];' idles the qubits (all of them when none are named)
             targets = [t for t in m.group(2).split(",") if t.strip()]
-            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)]
+            bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             ns = _duration_ns(m.group(1))
             if ns is not None:
                 for b in bits:
