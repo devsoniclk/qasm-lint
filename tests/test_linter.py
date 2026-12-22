@@ -317,6 +317,12 @@ class T(unittest.TestCase):
         self.assertEqual([(x.code, x.message) for x in found], [("Q002", "index q[2] out of range (size 2)")])
         self.assertEqual(codes("OPENQASM 3;\nqubit[4] q;\nx q[3:-1:0];\nmeasure q;\n"), set())
 
+    def test_nop_marks_qubits_used(self):
+        src = "OPENQASM 3.2;\nqubit[2] q;\nbit c;\nnop q[1];\nnop;\nnop $0, q[0];\nc = measure q[0];\nnop q[2];\n"
+        found = lint(src, native=["x"])
+        self.assertEqual([(x.code, x.line) for x in found], [("Q002", 8)])  # no Q012, Q005, Q011 or Q003
+        self.assertEqual(duration_us("OPENQASM 3.2;\nqubit q;\nnop q;\n"), 0.0)
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)
