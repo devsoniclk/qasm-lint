@@ -239,10 +239,16 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 elif value in consts:
                     consts[m.group(3)] = consts[value]
             continue
-        m = re.fullmatch(r"(qubit|bit)\s*(?:\[\s*(\d+|[A-Za-z_]\w*)\s*\])?\s+([A-Za-z_]\w*)\s*;", s)
-        if m and (m.group(2) is None or m.group(2).isdigit() or m.group(2) in consts):
-            size = m.group(2) or "1"
-            declare(m.group(3), int(size) if size.isdigit() else consts[size], m.group(1) == "qubit", line); continue
+        m = re.fullmatch(r"(?:(input|output)\s+)?(qubit|bit)\s*(?:\[\s*(\d+|[A-Za-z_]\w*)\s*\])?\s+([A-Za-z_]\w*)"
+                         r"\s*(?:=\s*(.+?)\s*)?;", s)
+        if m and (m.group(2) == "bit" or not (m.group(1) or m.group(5))) \
+                and (m.group(3) is None or m.group(3).isdigit() or m.group(3) in consts):
+            size = m.group(3) or "1"
+            declare(m.group(4), int(size) if size.isdigit() else consts[size], m.group(2) == "qubit", line)
+            init = m.group(5) or ""
+            if not re.match(r"measure\b", init):
+                continue
+            s = f"{m.group(4)} = {init};"  # 'bit[2] c = measure q;' declares c, then measures into it
         m = re.fullmatch(r"let\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*;", s)
         if m:  # OpenQASM 3 alias: 'let q = all[0:1];', 'let ab = a ++ b;'
             parts = [p.strip() for p in m.group(2).split("++")]
