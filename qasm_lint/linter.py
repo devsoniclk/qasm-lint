@@ -172,6 +172,8 @@ def _branch_body(s: str) -> Optional[Tuple[int, str, str]]:
 CONDITION = re.compile(r"!?\s*(.+?)\s*(?:(?:==|!=|<=|>=|<|>)\s*(?:-?\d+|true|false))?")
 
 
+# OpenQASM 3 classical assignment 'i = i + 1;', 'a += pi;' or 'c[0] = 1;'
+ASSIGN = re.compile(r"([^\W\d]\w*)\s*(\[[^\]]*\])?\s*(?:\*\*|<<|>>|[-+*/%&|^~])?=(?!=)\s*(.+?)\s*;")
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
 # a register, a physical qubit '$0', one qubit 'q[2]', an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]'
 # or an index set 'q[{0, 2, 5}]'; OpenQASM 3 indices may be negative and count from the end, so 'q[-1]' is the last qubit
@@ -412,6 +414,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         if m:
             classical.add(m.group(3))
             value = (m.group(4) or "").strip()
+            ever_measured = skipped_use(value) or ever_measured  # 'int r = f(q[0]);'
             if m.group(1) == "const" and m.group(2) in ("int", "uint"):
                 n = _const_int(value, consts)  # 'const int m = n + 1;'
                 if n is not None:
@@ -424,6 +427,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             declare(m.group(4), size, m.group(2) == "qubit", line)
             init = m.group(5) or ""
             if not re.match(r"measure\b", init):
+                ever_measured = skipped_use(init) or ever_measured  # 'bit b = f(q[0]);'
                 continue
             s = f"{m.group(4)} = {init};"  # 'bit[2] c = measure q;' declares c, then measures into it
         m = re.fullmatch(r"let\s+([^\W\d]\w*)\s*=\s*(.+?)\s*;", s)
@@ -483,6 +487,12 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 t = max((clock.get(b, 0.0) for b in bits), default=0.0)
                 for b in bits:
                     clock[b] = t
+            continue
+        m = ASSIGN.fullmatch(s)
+        if m and m.group(1) not in qregs and aliases.get(m.group(1), ("",))[0] != "quantum":
+            if m.group(1) in cregs or m.group(1) in aliases:  # check the bit index it writes
+                resolve(m.group(1) + (m.group(2) or ""), line, cregs, "classical")
+            ever_measured = skipped_use(m.group(3)) or ever_measured  # the value may call a subroutine
             continue
         m = re.fullmatch(r"nop\b\s*(.*?)\s*;", s)
         if m and "nop" not in custom:  # OpenQASM 3.2 'nop q[0];' marks qubits as used and does nothing

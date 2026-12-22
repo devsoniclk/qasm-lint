@@ -350,6 +350,16 @@ class T(unittest.TestCase):
         src = "OPENQASM 3.1;\nqubit q;\nbit c;\nint i = 0;\nswitch (i) { case 0 { c = measure q; } }\n"
         self.assertEqual(codes(src), {"Q011"})
 
+    def test_classical_assignments(self):
+        src = ("OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nint i = 0;\nangle a;\n"
+               "i = i + 1;\na += pi / 2;\nc[0] = 1;\nc[2] = 0;\nrz(a) q[0];\nc = measure q;\n")
+        # 'i = i + 1;' used to be a call to an unknown gate 'i' with an unparseable operand (Q012, Q010)
+        self.assertEqual([(x.code, x.line) for x in lint(src)], [("Q002", 9)])
+        # a value computed by a subroutine uses the qubits passed to it
+        src = ("OPENQASM 3.0;\nqubit[2] q;\ndef f(qubit a) -> bit { return measure a; }\n"
+               "bit b;\nb = f(q[0]);\nint r = f(q[1]);\n")
+        self.assertEqual(lint(src), [])
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)

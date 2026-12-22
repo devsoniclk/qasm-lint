@@ -20,6 +20,7 @@
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ### Fixes
+- Classical assignments such as `i = i + 1;` and `a += pi;` are accepted; they used to be read as a call to an unknown gate with an unparseable operand, a Q010 error. An index written by `c[2] = 0;` is range checked.
 - Qubits used only inside a `for` or `while` loop, a `switch` or a subroutine call are no longer reported as Q003 unused, and a `measure` there keeps Q009 quiet; those statements are still not interpreted.
 - A slice with a mistyped bound, such as `q[0:10000000000]`, is reported as Q002 at once; the linter used to build the whole range first, which took seconds or ran out of memory.
 - Integer `const` expressions such as `q[SIZE - 2]`, `qubit[n + 1] q;` and `const int m = n + 1;` are evaluated, as OpenQASM 3 requires; an index written with a const used to be a Q010 error and a size written as an expression left the register undeclared.
