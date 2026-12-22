@@ -225,6 +225,19 @@ class T(unittest.TestCase):
         self.assertIn("Q010", codes("OPENQASM 3; qubit[4] q; h q[3:1];"))
         self.assertIn("Q010", codes("OPENQASM 3; h $0[0:1];"))
 
+    def test_negative_indices_count_from_the_end(self):
+        src = "OPENQASM 3; qubit[4] q; bit[4] c; x q[-1]; cx q[-4], q[-3]; h q[-2:-1]; c = measure q;"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q006", codes("OPENQASM 3; qubit[3] q; cx q[2], q[-1];"))
+        self.assertIn("Q003", codes("OPENQASM 3; qubit[3] q; bit[1] c; c[0] = measure q[-1];"))
+        q002 = [x.message for x in lint("OPENQASM 3; qubit[3] q; x q[-4];") if x.code == "Q002"]
+        self.assertEqual(q002, ["index q[-4] out of range (size 3)"])
+        # a negative step walks backwards to an inclusive stop
+        self.assertEqual(codes("OPENQASM 3; qubit[4] q; bit[4] c; h q[3:-1:0]; c = measure q;"), set())
+        self.assertIn("Q003", codes("OPENQASM 3; qubit[4] q; bit[4] c; h q[3:-2:0]; c = measure q[3:-2:0];"))
+        self.assertIn("Q010", codes("OPENQASM 3; qubit[4] q; h q[0:-1:3];"))
+        self.assertEqual(codes("OPENQASM 3; qubit[3] r; let last = r[-1]; bit[1] c; h r[0:1]; c[-1] = measure last;"), set())
+
     def test_let_alias(self):
         src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\nbit[3] c;\nqubit[3] _all_qubits;\n"
                "let q = _all_qubits[0:1];\nlet anc = _all_qubits[2];\nh q[0];\ncx q[0], q[1];\nx anc;\n"
