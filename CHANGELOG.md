@@ -13,6 +13,7 @@
 - OpenQASM 3 `extern` and `defcalgrammar` declarations are accepted instead of being reported as unknown gates with unparseable operands.
 - Names may contain non ASCII letters, as OpenQASM 3 allows, so a parameter written `input float[64] θ;` and used as `rz(θ) q[0];` is no longer an unknown gate with an unparseable operand.
 - Negative OpenQASM 3 indices such as `q[-1]` count from the end of the register, and slices accept negative bounds and steps (`q[3:-1:0]`), instead of being reported as Q010.
+- OpenQASM 3 index sets such as `q[{0, 2}]` select those qubits; the braces used to be read as a block, so the statement was split in two and left unchecked.
 - OpenQASM 3 register slices such as `q[0:1]` and `q[0:2:6]` and `let` aliases (including `a ++ b`) are understood and take part in every check.
 
 ### Fixes
