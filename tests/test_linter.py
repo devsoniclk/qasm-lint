@@ -382,6 +382,19 @@ class T(unittest.TestCase):
         self.assertIn("not valid UTF-8", p.stderr)
         self.assertNotIn("Traceback", p.stderr)
 
+    def test_cli_checks_other_files_when_one_is_unreadable(self):
+        import json
+        p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", "does-not-exist.qasm", str(EX), "--format", "sarif"],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("cannot read does-not-exist.qasm", p.stderr)
+        results = json.loads(p.stdout)["runs"][0]["results"]  # used to be empty output, not SARIF
+        self.assertIn("Q006", {r["ruleId"] for r in results})
+        p = subprocess.run([sys.executable, "-m", "qasm_lint.cli", "does-not-exist.qasm", "-"], input=GOOD,
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        self.assertNotIn("no findings", p.stdout)
+
     def test_cli_timing_flags(self):
         base = [sys.executable, "-m", "qasm_lint.cli", "-", "--t2-us", "2"]
         fast = subprocess.run(base, input=GOOD, capture_output=True, text=True)

@@ -20,7 +20,7 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
     native = NATIVE.get(a.native, [g.strip() for g in a.native.split(",") if g.strip()]) if a.native else None
-    allf, out, by_path = [], {}, {}
+    allf, out, by_path, unreadable = [], {}, {}, False
     for path in a.files:
         try:
             if path == "-":
@@ -28,12 +28,12 @@ def main(argv=None) -> int:
             else:
                 with open(path, encoding="utf-8") as fh:
                     text = fh.read()
-        except OSError as e:
+        except OSError as e:  # report it, but still check the other files and write the report
             print(f"qasm-lint: cannot read {path}: {e.strerror or e}", file=sys.stderr)
-            return 2
+            unreadable = True; continue
         except UnicodeDecodeError as e:
             print(f"qasm-lint: cannot read {path}: not valid UTF-8 (byte {e.start})", file=sys.stderr)
-            return 2
+            unreadable = True; continue
         res = lint(text, native=native, t2_us=a.t2_us, one_q_ns=a.one_q_ns, two_q_ns=a.two_q_ns, meas_ns=a.meas_ns)
         allf += res; out[path] = [x.__dict__ for x in res]; by_path[path] = res
         if a.format == "text":
@@ -43,8 +43,10 @@ def main(argv=None) -> int:
         print(json.dumps(out, indent=2))
     elif a.format == "sarif":
         print(json.dumps(to_sarif(by_path), indent=2))
-    elif not allf:
+    elif not allf and not unreadable:
         print("no findings")
+    if unreadable:
+        return 2
     levels = {"error": {"error"}, "warning": {"error", "warning"}, "never": set()}[a.fail_on]
     return 1 if any(x.severity in levels for x in allf) else 0
 
