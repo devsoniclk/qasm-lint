@@ -34,6 +34,8 @@ The `Q005` lines say the circuit still needs transpiling for IBM hardware; the e
 | Q007 | warning | critical-path duration exceeds your T2 coherence budget (`--t2-us`) |
 | Q008 | warning | missing `OPENQASM` header |
 | Q009 | info | circuit never measures |
+| Q010 | error | an operand cannot be parsed, or a slice selects no qubits (`q[3:1]`) |
+| Q011 | info | a statement outside the subset qasm-lint understands was not checked |
 | Q012 / Q013 | warning / error | unknown gate / wrong number of qubits |
 | Q014 | error | `measure` writes a different number of qubits than classical bits |
 | Q015 | error | a gate broadcasts over registers of different sizes |

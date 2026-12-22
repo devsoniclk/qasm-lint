@@ -347,6 +347,13 @@ class T(unittest.TestCase):
         pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
         self.assertEqual(re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1), __version__)
 
+    def test_readme_lists_every_rule(self):
+        import re
+        from qasm_lint.sarif import RULES
+        readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+        table = {c for row in re.findall(r"^\| (Q\d+(?: / Q\d+)*) \|", readme, re.M) for c in row.split(" / ")}
+        self.assertEqual(table, set(RULES))
+
     def test_sarif_uri_is_percent_encoded(self):
         from qasm_lint.sarif import to_sarif
         found = lint("qreg q[1];")
