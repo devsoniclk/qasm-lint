@@ -1,6 +1,7 @@
 """Line/statement level OpenQASM 2/3 linter. Covers the flat gate-level subset
-that compilers emit (declarations, gate calls, measure, reset, barrier). Control
-flow, subroutines and custom gate bodies are skipped, not interpreted."""
+that compilers emit (declarations, gate calls, measure, reset, barrier), including
+statements guarded by if/else. Loops, subroutines and custom gate bodies are
+skipped, not interpreted."""
 from __future__ import annotations
 import re
 from dataclasses import dataclass
@@ -51,7 +52,7 @@ def _suppressions(src: str) -> Dict[int, Set[str]]:
     return out
 
 
-def _statements(src: str) -> List[Tuple[int, str]]:
+def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
     out, buf, start, line, depth = [], "", 1, 1, 0
     for ch in _strip_comments(src):
         if not buf.strip():
@@ -70,8 +71,9 @@ def _statements(src: str) -> List[Tuple[int, str]]:
             out.append((start, buf)); buf = ""
     if buf.strip():
         out.append((start, buf))
-    # collapse whitespace so a statement written over several lines parses like one line
-    return [(n, " ".join(s.split())) for n, s in out if s.strip()]
+    # collapse whitespace so a statement written over several lines parses like one line;
+    # collapse=False keeps the newlines, so line numbers inside a block can still be counted
+    return [(n, " ".join(s.split()) if collapse else s.strip()) for n, s in out if s.strip()]
 
 
 def _split_gate_call(s: str) -> Optional[Tuple[str, str, str]]:
@@ -110,6 +112,30 @@ def _duration_ns(text: str) -> Optional[float]:
     return float(m.group(1)) * NS_PER[m.group(2)] if m else None
 
 
+def _branch_body(s: str) -> Optional[Tuple[int, str]]:
+    """For 'if (cond) stmt;', 'if (cond) { ... }' or 'else ...', return where the
+    guarded code starts in s and the code itself (braces removed)."""
+    m = re.match(r"if\s*\(", s)
+    if m:
+        depth, j = 1, m.end()
+        while j < len(s) and depth:
+            depth += {"(": 1, ")": -1}.get(s[j], 0)
+            j += 1
+        if depth:
+            return None
+    else:
+        m = re.match(r"else\b", s)
+        if not m:
+            return None
+        j = m.end()
+    while j < len(s) and s[j].isspace():
+        j += 1
+    body = s[j:]
+    if body.startswith("{") and body.endswith("}"):
+        return j + 1, body[1:-1]
+    return j, body
+
+
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
 OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")  # $n: OpenQASM 3 physical qubit
 
@@ -139,7 +165,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
     if src.startswith("\ufeff"):  # editors on Windows often save UTF-8 with a byte order mark
         src = src[1:]
-    stmts = _statements(src)
+    stmts = _statements(src, collapse=False)
     if not stmts or not stmts[0][1].startswith("OPENQASM"):
         f.append(Finding("Q008", "warning", 1, "missing 'OPENQASM <version>;' header"))
     nat = set(native) if native else None
@@ -171,9 +197,18 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         (qregs if quantum else cregs)[name] = size
         decl_line[name] = line
 
-    for line, s in stmts:
+    work = [(line, s, False) for line, s in reversed(stmts)]
+    while work:
+        line, s, conditional = work.pop()
         if s.startswith(("OPENQASM", "include")):
             continue
+        branch = _branch_body(s)
+        if branch is not None:  # check the guarded statements; they may or may not run
+            at, body = branch
+            first = line + s[:at].count("\n")
+            work += [(first + n - 1, b, True) for n, b in reversed(_statements(body, collapse=False))]
+            continue
+        s = " ".join(s.split())
         if SKIP_BLOCK.match(s):
             g = re.match(r"\s*gate\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*([^{]*)\{", s)
             if g:
@@ -228,7 +263,9 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             if m.group(1) == "reset":
                 for b in bits:
-                    measured.pop(b, None); used.add(b)
+                    used.add(b)
+                    if not conditional:  # a reset that may not run does not clear the measurement
+                        measured.pop(b, None)
             else:
                 t = max((clock.get(b, 0.0) for b in bits), default=0.0)
                 for b in bits:
@@ -272,7 +309,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         bits = [b for r in resolved for b in r]
         for b in bits:
             used.add(b)
-            if b in measured:
+            if b in measured and not conditional:  # a gate conditioned on the result is feed-forward
                 f.append(Finding("Q004", "warning", line, f"gate on {_qubit(b)} after measurement on line {measured[b]} without reset"))
         dur = two_q_ns if len(ops) >= 2 else one_q_ns
         if len(ops) >= 2:
