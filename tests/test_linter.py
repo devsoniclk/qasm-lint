@@ -173,6 +173,11 @@ class T(unittest.TestCase):
         self.assertIn("Q016", codes("OPENQASM 3; qubit[1] q; bit[1] q = measure q;"))
         self.assertIn("Q011", codes("OPENQASM 3; qubit[1] q = 0; h q;"))
 
+    def test_extern_and_defcalgrammar_declarations(self):
+        src = ("OPENQASM 3.0;\ndefcalgrammar \"openpulse\";\nextern get_angle(int[32]) -> angle;\n"
+               "cal { extern port d0; }\nqubit[1] q;\nbit[1] c;\nh q[0];\nc[0] = measure q[0];\n")
+        self.assertEqual(codes(src), set())
+
     def test_const_register_size(self):
         src = "OPENQASM 3; const int n = 3; const uint[8] m = n; qubit[n] q; bit[m] c; h q[0]; c = measure q;"
         self.assertEqual(codes(src), set())
