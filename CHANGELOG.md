@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### New features
+- A `// qasm-lint: disable=Q004,Q003` comment silences those codes on the line it is written on.
+
 ### Better parsing
 - OpenQASM 2 `opaque` gate declarations are accepted, and calls to the declared gate are arity checked.
 

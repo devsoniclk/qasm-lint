@@ -38,6 +38,19 @@ def _strip_comments(src: str) -> str:
     return re.sub(r"//[^\n]*", "", src)
 
 
+SUPPRESS = re.compile(r"//\s*qasm-lint\s*:\s*disable\s*=\s*([A-Za-z0-9_, ]+)")
+
+
+def _suppressions(src: str) -> Dict[int, Set[str]]:
+    """Map line number -> codes silenced by a '// qasm-lint: disable=Q004,Q005' comment on that line."""
+    out: Dict[int, Set[str]] = {}
+    for n, text in enumerate(src.split("\n"), 1):  # count lines exactly as _statements does
+        m = SUPPRESS.search(text)
+        if m:
+            out[n] = {c.strip().upper() for c in m.group(1).split(",") if c.strip()}
+    return out
+
+
 def _statements(src: str) -> List[Tuple[int, str]]:
     out, buf, start, line, depth = [], "", 1, 1, 0
     for ch in _strip_comments(src):
@@ -278,7 +291,8 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     worst = max(clock.values(), default=0.0) / 1000.0
     if t2_us is not None and worst > t2_us:
         f.append(Finding("Q007", "warning", 1, f"estimated duration {worst:.3f} us exceeds T2 budget {t2_us} us; results will be dominated by decoherence"))
-    return sorted(f, key=lambda x: (x.line, x.code)), worst
+    off = _suppressions(src)
+    return sorted((x for x in f if x.code not in off.get(x.line, ())), key=lambda x: (x.line, x.code)), worst
 
 
 def duration_us(src: str, native: Optional[Sequence[str]] = None, one_q_ns: float = ONE_Q_NS_DEFAULT,

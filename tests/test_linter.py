@@ -164,6 +164,16 @@ class T(unittest.TestCase):
         self.assertEqual(codes(src), set())
         self.assertIn("Q002", codes("OPENQASM 3; const int n = 2; qubit[n] q; h q[2];"))
 
+    def test_inline_suppression(self):
+        src = ("OPENQASM 3.0;\nqubit[2] q; // qasm-lint: disable=Q003\nbit[1] c;\nc[0] = measure q[0];\n"
+               "/* reuse the\n   qubit */ x q[0]; // qasm-lint: disable = Q004, Q012\nfoo q[0];\n")
+        found = {(x.code, x.line) for x in lint(src)}
+        self.assertEqual(found, {("Q004", 7), ("Q012", 7)})
+        self.assertIn("Q004", codes("OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; x q[0]; // qasm-lint: disable=Q003"))
+        slow = "OPENQASM 3; // qasm-lint: disable=q007\nqubit[1] q; bit[1] c; x q[0]; c[0] = measure q[0];"
+        self.assertNotIn("Q007", codes(slow, t2_us=0.5))
+        self.assertAlmostEqual(duration_us(slow), (35 + 1000) / 1000, places=6)
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
