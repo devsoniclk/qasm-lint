@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Better parsing
+- OpenQASM 2 `opaque` gate declarations are accepted, and calls to the declared gate are arity checked.
+
 ## 0.2.0 (2026-12-21)
 
 ### New checks
