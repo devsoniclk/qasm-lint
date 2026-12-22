@@ -39,7 +39,7 @@ The `Q005` lines say the circuit still needs transpiling for IBM hardware; the e
 | Q015 | error | a gate broadcasts over registers of different sizes |
 | Q016 | error | a register name is declared twice |
 
-To accept a finding on purpose, add a comment to the line it is reported on: `x q[0]; // qasm-lint: disable=Q004` (several codes are separated by commas). Q007 and Q009 are reported on line 1, so put their comment after the `OPENQASM` header.
+To accept a finding on purpose, add a comment to the line it is reported on: `x q[0]; // qasm-lint: disable=Q004` (several codes are separated by commas or spaces, and any words after the codes are ignored, so `// qasm-lint: disable=Q004 ancilla reuse` records why). Q007 and Q009 are reported on line 1, so put their comment after the `OPENQASM` header.
 
 Timing for Q007 uses simple defaults (35 ns one-qubit gate, 300 ns two-qubit gate, 1 µs measurement); set your device's numbers with `--one-q-ns`, `--two-q-ns` and `--meas-ns`, or the matching `lint()` arguments. OpenQASM 3 `delay[...]` statements with a time unit (`ns`, `us`, `ms`, `s`) add their idle time to the estimate; `dt` delays depend on the device and are not counted. Native gate presets are approximations: check your provider's current backend list.
 

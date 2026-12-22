@@ -232,6 +232,12 @@ class T(unittest.TestCase):
         self.assertNotIn("Q007", codes(slow, t2_us=0.5))
         self.assertAlmostEqual(duration_us(slow), (35 + 1000) / 1000, places=6)
 
+    def test_inline_suppression_allows_a_reason_and_spaces(self):
+        head = "OPENQASM 3.0;\nqubit[2] q;\nbit[1] c;\nc[0] = measure q[0];\n"
+        self.assertEqual(codes(head + "x q[0]; // qasm-lint: disable=Q004 reuse after readout\n"), {"Q003"})
+        self.assertEqual(codes(head + "foo q[0]; // qasm-lint: disable=Q004 Q012\n"), {"Q003"})
+        self.assertEqual(codes(head + "foo q[0]; // qasm-lint: disable=Q004,Q012 (ancilla reuse)\n"), {"Q003"})
+
     def test_gate_definition_skipped(self):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
