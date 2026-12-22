@@ -6,6 +6,7 @@
 - A `// qasm-lint: disable=Q004,Q003` comment silences those codes on the line it is written on. Codes may be separated by commas or spaces and followed by a reason.
 
 ### Better parsing
+- The OpenQASM 3.2 `nop` statement is understood: its operands are checked and count as used, and it is no longer an unknown gate.
 - OpenQASM 2 `opaque` gate declarations are accepted, and calls to the declared gate are arity checked.
 - Statements under `if` and `else`, including the OpenQASM 2 form `if(c==1) x q[1];`, are checked; a gate conditioned on a measurement is not reported as Q004.
 - OpenQASM 3 `bit` declarations marked `input` or `output` or given a value, including `bit[2] c = measure q;`, are understood; the measurement in the initializer is checked like any other.

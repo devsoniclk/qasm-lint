@@ -441,6 +441,11 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 for b in bits:
                     clock[b] = t
             continue
+        m = re.fullmatch(r"nop\b\s*(.*?)\s*;", s)
+        if m and "nop" not in custom:  # OpenQASM 3.2 'nop q[0];' marks qubits as used and does nothing
+            for t in (t for t in _operands(m.group(1)) if t.strip()):
+                used.update(resolve(t, line, qregs, "quantum"))
+            continue
         controls = 0
         while True:  # OpenQASM 3 gate modifiers: ctrl @, negctrl(n) @, inv @, pow(k) @
             mod = MODIFIER.match(s)
