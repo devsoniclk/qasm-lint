@@ -206,6 +206,17 @@ class T(unittest.TestCase):
                  "  cx q[1];\n} else if (c[1]) {\n  z q[1];\n} else {\n  if (c[2]) {\n    y q[9];\n  }\n}\nc = measure q;\n")
         self.assertEqual([(x.code, x.line) for x in lint(qasm3)], [("Q013", 8), ("Q002", 13)])
 
+    def test_condition_register_is_checked(self):
+        src = "OPENQASM 2.0;\nqreg q[1];\ncreg c[1];\nmeasure q[0] -> c[0];\nif(cc==1) x q[0];\n"
+        self.assertEqual([(x.code, x.line, x.message) for x in lint(src)],
+                         [("Q001", 5, "undeclared classical register 'cc'")])
+        self.assertIn("Q002", codes("OPENQASM 3; qubit[1] q; bit[2] c; c[0] = measure q[0]; if (c[2]) { x q[0]; }"))
+        self.assertIn("Q001", codes("OPENQASM 3; qubit[1] q; bit[1] c; c[0] = measure q[0]; if (!d[0]) x q[0];"))
+        ok = ("OPENQASM 3; qubit[1] q; bit[2] c; int n = 2; input bool flag; let m = c[0:1]; c[0] = measure q[0];"
+              "if (c[0]) x q[0]; if (c == 1) x q[0]; if (!c[-1]) x q[0]; if (n > 1) x q[0]; if (flag) x q[0];"
+              "if (m[1] == true) x q[0]; if (true) x q[0]; if (popcount(c) > 1) x q[0];")
+        self.assertEqual(codes(ok), set())
+
     def test_feed_forward_is_not_gate_after_measurement(self):
         src = "OPENQASM 2.0; qreg q[2]; creg c[2]; h q[0]; measure q[0] -> c[0]; if(c==1) x q[0]; if(c==1) x q[1];"
         self.assertEqual(codes(src), set())  # q[1] is used inside the branch, and x q[0] is feed-forward
