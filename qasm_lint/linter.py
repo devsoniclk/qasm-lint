@@ -137,7 +137,8 @@ def _branch_body(s: str) -> Optional[Tuple[int, str]]:
 
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
-OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?")  # $n: OpenQASM 3 physical qubit
+# a register, a physical qubit '$0', one qubit 'q[2]', or an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]'
+OPERAND = re.compile(r"(\$\d+|[A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*(?::\s*(\d+)\s*(?::\s*(\d+)\s*)?)?\])?")
 
 
 def _qubit(b: Tuple[str, int]) -> str:
@@ -163,6 +164,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
     custom: Dict[str, int] = {}  # gate name -> number of qubit arguments
     physical: Set[str] = set()  # OpenQASM 3 hardware qubits ($0, $1, ...), which need no declaration
     consts: Dict[str, int] = {}  # OpenQASM 3 integer constants, usable as register sizes
+    aliases: Dict[str, Tuple[str, List[Tuple[str, int]]]] = {}  # 'let' name -> (kind, bits it stands for)
     if src.startswith("\ufeff"):  # editors on Windows often save UTF-8 with a byte order mark
         src = src[1:]
     stmts = _statements(src, collapse=False)
@@ -180,17 +182,28 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                 f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
             physical.add(name)
             return [(name, 0)]
-        if name not in regs:
+        if aliases.get(name, ("",))[0] == kind:
+            seq = aliases[name][1]
+        elif name in regs:
+            seq = [(name, i) for i in range(regs[name])]
+        else:
             f.append(Finding("Q001", "error", line, f"undeclared {kind} register '{name}'")); return []
         if idx is None:
-            return [(name, i) for i in range(regs[name])]
-        i = int(idx)
-        if i >= regs[name]:
-            f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {regs[name]})")); return []
-        return [(name, i)]
+            return seq
+        if m.group(3) is None:
+            picks = [int(idx)]
+        else:  # inclusive slice start:stop or start:step:stop
+            step, stop = (1, int(m.group(3))) if m.group(4) is None else (int(m.group(3)), int(m.group(4)))
+            picks = list(range(int(idx), stop + 1, step)) if step else []
+            if not picks:
+                f.append(Finding("Q010", "error", line, f"empty range in operand '{tok.strip()}'")); return []
+        for i in picks:
+            if i >= len(seq):
+                f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {len(seq)})")); return []
+        return [seq[i] for i in picks]
 
     def declare(name: str, size: int, quantum: bool, line: int) -> None:
-        if name in qregs or name in cregs:
+        if name in qregs or name in cregs or name in aliases:
             f.append(Finding("Q016", "error", line,
                              f"register '{name}' is already declared on line {decl_line[name]}"))
             return
@@ -230,6 +243,20 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         if m and (m.group(2) is None or m.group(2).isdigit() or m.group(2) in consts):
             size = m.group(2) or "1"
             declare(m.group(3), int(size) if size.isdigit() else consts[size], m.group(1) == "qubit", line); continue
+        m = re.fullmatch(r"let\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*;", s)
+        if m:  # OpenQASM 3 alias: 'let q = all[0:1];', 'let ab = a ++ b;'
+            parts = [p.strip() for p in m.group(2).split("++")]
+            base = OPERAND.match(parts[0])
+            quantum = not (base and (base.group(1) in cregs or aliases.get(base.group(1), ("",))[0] == "classical"))
+            kind = "quantum" if quantum else "classical"
+            got = [resolve(p, line, qregs if quantum else cregs, kind) for p in parts]
+            if m.group(1) in qregs or m.group(1) in cregs or m.group(1) in aliases:
+                f.append(Finding("Q016", "error", line,
+                                 f"register '{m.group(1)}' is already declared on line {decl_line[m.group(1)]}"))
+            elif all(got):
+                aliases[m.group(1)] = (kind, [b for g in got for b in g])
+                decl_line[m.group(1)] = line
+            continue
         m = re.fullmatch(r"(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*;", s)
         if m:
             declare(m.group(2), int(m.group(3)), m.group(1) == "qreg", line); continue

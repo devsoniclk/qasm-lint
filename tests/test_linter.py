@@ -179,6 +179,30 @@ class T(unittest.TestCase):
         q004 = [x for x in lint("OPENQASM 3; bit[1] c; c[0] = measure $2; if (c[0]) { reset $2; } x $2;") if x.code == "Q004"]
         self.assertEqual([x.message for x in q004], ["gate on $2 after measurement on line 1 without reset"])
 
+    def test_register_slices(self):
+        src = "OPENQASM 3; qubit[4] q; bit[4] c; h q[0:3]; cx q[0:1], q[2:3]; c[0:1] = measure q[0:1]; c[2:3] = measure q[2:3];"
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q002", codes("OPENQASM 3; qubit[2] q; h q[0:2];"))
+        self.assertIn("Q006", codes("OPENQASM 3; qubit[3] q; cx q[0:1], q[0:1];"))
+        self.assertNotIn("Q006", codes("OPENQASM 3; qubit[3] q; cx q[0:1], q[1:2];"))
+        self.assertIn("Q014", codes("OPENQASM 3; qubit[3] q; bit[3] c; c[0:1] = measure q;"))
+        self.assertIn("Q003", codes("OPENQASM 3; qubit[4] q; bit[4] c; h q[0:2:2]; c = measure q[0:2:2] ;"))
+        self.assertIn("Q010", codes("OPENQASM 3; qubit[4] q; h q[3:1];"))
+        self.assertIn("Q010", codes("OPENQASM 3; h $0[0:1];"))
+
+    def test_let_alias(self):
+        src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\nbit[3] c;\nqubit[3] _all_qubits;\n"
+               "let q = _all_qubits[0:1];\nlet anc = _all_qubits[2];\nh q[0];\ncx q[0], q[1];\nx anc;\n"
+               "c[0:1] = measure q;\nc[2] = measure anc;\n")
+        self.assertEqual(codes(src), set())
+        self.assertIn("Q002", codes("OPENQASM 3; qubit[3] r; let q = r[0:1]; h q[2];"))
+        self.assertIn("Q006", codes("OPENQASM 3; qubit[3] r; let q = r[1:2]; cx q[0], r[1];"))
+        joined = "OPENQASM 3; qubit[1] a; qubit[1] b; bit[2] c; let ab = a ++ b; let m = c[0:1]; h ab; m = measure ab;"
+        self.assertEqual(codes(joined), set())
+        self.assertEqual(codes("OPENQASM 3; bit[2] c; let p = $0 ++ $1; cx p[0], p[1]; c = measure p;"), set())
+        self.assertIn("Q016", codes("OPENQASM 3; qubit[2] r; let r = r[0:1];"))
+        self.assertIn("Q016", codes("OPENQASM 3; qubit[2] r; let q = r[0:1]; qubit[1] q;"))
+
     def test_inline_suppression(self):
         src = ("OPENQASM 3.0;\nqubit[2] q; // qasm-lint: disable=Q003\nbit[1] c;\nc[0] = measure q[0];\n"
                "/* reuse the\n   qubit */ x q[0]; // qasm-lint: disable = Q004, Q012\nfoo q[0];\n")
