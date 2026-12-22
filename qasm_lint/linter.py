@@ -166,6 +166,9 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             if g:
                 custom[g.group(1)] = len([a for a in g.group(2).split(",") if a.strip()])
             continue
+        m = re.fullmatch(r"opaque\s+([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*([^;]*?)\s*;", s)
+        if m:  # OpenQASM 2 gate declared without a body
+            custom[m.group(1)] = len([a for a in m.group(2).split(",") if a.strip()]); continue
         m = CLASSICAL.fullmatch(s)
         if m:
             value = (m.group(4) or "").strip()

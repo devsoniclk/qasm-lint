@@ -114,6 +114,12 @@ class T(unittest.TestCase):
         self.assertIn("Q013", codes(defn + " rot(0.5) q[0];"))
         self.assertIn("Q013", codes(defn + " rot(0.5) q[0], q[1], q[2];"))
 
+    def test_opaque_gate_declaration(self):
+        decl = "OPENQASM 2.0; include \"qelib1.inc\"; opaque mygate(a) q1, q2; qreg q[2]; creg c[2];"
+        self.assertEqual(codes(decl + " mygate(0.1) q[0], q[1]; measure q -> c;"), set())
+        self.assertIn("Q013", codes(decl + " mygate(0.1) q[0];"))
+        self.assertEqual(codes("OPENQASM 2.0; opaque magic q; qreg r[1]; creg c[1]; magic r[0]; measure r -> c;"), set())
+
     def test_gate_modifiers(self):
         src = ("OPENQASM 3; qubit[3] q; bit[3] c; h q[0]; ctrl @ x q[0], q[1]; negctrl(2) @ x q[0], q[1], q[2];"
                "inv @ s q[0]; pow(2) @ ctrl @ rz(pi/2) q[1], q[2]; c = measure q;")
