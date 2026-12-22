@@ -39,7 +39,8 @@ def _strip_comments(src: str) -> str:
     return re.sub(r"//[^\n]*", "", src)
 
 
-SUPPRESS = re.compile(r"//\s*qasm-lint\s*:\s*disable\s*=\s*([A-Za-z0-9_, ]+)")
+# codes are separated by commas or spaces; anything after the last code is a free form reason
+SUPPRESS = re.compile(r"//\s*qasm-lint\s*:\s*disable\s*=\s*([A-Za-z]+\d+(?:[\s,]+[A-Za-z]+\d+)*)")
 
 
 def _suppressions(src: str) -> Dict[int, Set[str]]:
@@ -48,7 +49,7 @@ def _suppressions(src: str) -> Dict[int, Set[str]]:
     for n, text in enumerate(src.split("\n"), 1):  # count lines exactly as _statements does
         m = SUPPRESS.search(text)
         if m:
-            out[n] = {c.strip().upper() for c in m.group(1).split(",") if c.strip()}
+            out[n] = {c.upper() for c in re.split(r"[\s,]+", m.group(1))}
     return out
 
 
