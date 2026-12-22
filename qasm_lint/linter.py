@@ -67,7 +67,7 @@ DIRECTIVE = re.compile(r"^[ \t]*(?:#?pragma\b|@[^\W\d][\w.]*)[^\n]*", re.M)
 
 
 def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
-    out, buf, start, line, depth, quote = [], "", 1, 1, 0, ""
+    out, buf, start, line, depth, quote, square = [], "", 1, 1, 0, "", 0
     for ch in DIRECTIVE.sub("", _strip_comments(src)):
         if not buf.strip():
             start = line
@@ -76,6 +76,11 @@ def _statements(src: str, collapse: bool = True) -> List[Tuple[int, str]]:
             quote = ""  # a string never spans lines
         if quote or ch in "\"'":  # braces and ';' inside a quoted string are text
             quote = "" if ch == quote else (quote or ch)
+            buf += ch
+            continue
+        if ch in "[];":  # a ';' closes any bracket a malformed statement left open
+            square = 0 if ch == ";" else max(square + (1 if ch == "[" else -1), 0)
+        if ch in "{}" and square:  # 'q[{0, 2}]' is an index set, not a block
             buf += ch
             continue
         if ch == "{":
@@ -156,9 +161,22 @@ def _branch_body(s: str) -> Optional[Tuple[int, str]]:
 
 
 MODIFIER = re.compile(r"\s*(?:((?:neg)?ctrl)\s*(?:\(\s*(\d+)\s*\))?|inv|pow\s*\([^@]*?\))\s*@\s*")
-# a register, a physical qubit '$0', one qubit 'q[2]', or an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]';
-# OpenQASM 3 indices may be negative and count from the end, so 'q[-1]' is the last qubit
-OPERAND = re.compile(r"(\$\d+|[^\W\d]\w*)\s*(?:\[\s*(-?\d+)\s*(?::\s*(-?\d+)\s*(?::\s*(-?\d+)\s*)?)?\])?")
+# a register, a physical qubit '$0', one qubit 'q[2]', an OpenQASM 3 inclusive slice 'q[0:3]' / 'q[0:2:6]'
+# or an index set 'q[{0, 2, 5}]'; OpenQASM 3 indices may be negative and count from the end, so 'q[-1]' is the last qubit
+OPERAND = re.compile(r"(\$\d+|[^\W\d]\w*)\s*(?:\[\s*(?:(-?\d+)\s*(?::\s*(-?\d+)\s*(?::\s*(-?\d+)\s*)?)?"
+                     r"|\{\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\}\s*)\])?")
+
+
+def _operands(text: str) -> List[str]:
+    """Split a comma separated operand list, keeping the commas of an index set 'q[{0, 2}]' inside it."""
+    out, buf, depth = [], "", 0
+    for ch in text:
+        depth += {"[": 1, "]": -1}.get(ch, 0)
+        if ch == "," and depth <= 0:
+            out.append(buf); buf = ""
+        else:
+            buf += ch
+    return out + [buf]
 
 
 def _qubit(b: Tuple[str, int]) -> str:
@@ -196,9 +214,9 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         m = OPERAND.fullmatch(tok.strip())
         if not m:
             f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
-        name, idx = m.group(1), m.group(2)
+        name, idx, chosen = m.group(1), m.group(2), m.group(5)
         if name.startswith("$"):
-            if kind != "quantum" or idx is not None:
+            if kind != "quantum" or idx is not None or chosen is not None:
                 f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
             physical.add(name)
             return [(name, 0)]
@@ -208,10 +226,12 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             seq = [(name, i) for i in range(regs[name])]
         else:
             f.append(Finding("Q001", "error", line, f"undeclared {kind} register '{name}'")); return []
-        if idx is None:
+        if idx is None and chosen is None:
             return seq
         n = len(seq)
-        if m.group(3) is None:
+        if chosen is not None:
+            picks = [int(i) for i in chosen.split(",")]
+        elif m.group(3) is None:
             picks = [int(idx)]
         else:  # inclusive slice start:stop or start:step:stop; the step may be negative
             start = int(idx)
@@ -309,7 +329,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             continue
         m = re.fullmatch(r"delay\s*\[([^\]]*)\]\s*(.*?)\s*;", s)
         if m:  # OpenQASM 3 'delay[100ns] q[0];' idles the qubits (all of them when none are named)
-            targets = [t for t in m.group(2).split(",") if t.strip()]
+            targets = [t for t in _operands(m.group(2)) if t.strip()]
             bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             ns = _duration_ns(m.group(1))
             if ns is not None:
@@ -318,7 +338,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             continue
         m = re.fullmatch(r"(reset|barrier)\s*(.*?)\s*;", s)
         if m:
-            targets = [t for t in m.group(2).split(",") if t.strip()] if m.group(2) else []
+            targets = [t for t in _operands(m.group(2)) if t.strip()] if m.group(2) else []
             bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             if m.group(1) == "reset":
                 for b in bits:
@@ -341,7 +361,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         call = _split_gate_call(s)
         if not call:
             f.append(Finding("Q011", "info", line, f"statement not checked: {s[:40]}")); continue
-        gate, ops = call[0], call[2].split(",")
+        gate, ops = call[0], _operands(call[2])
         if gate not in GATE_ARITY and gate not in custom:
             f.append(Finding("Q012", "warning", line, f"unknown gate '{gate}' (not standard or defined here)"))
         if nat is not None and gate not in nat:

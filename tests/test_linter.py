@@ -238,6 +238,15 @@ class T(unittest.TestCase):
         self.assertIn("Q010", codes("OPENQASM 3; qubit[4] q; h q[0:-1:3];"))
         self.assertEqual(codes("OPENQASM 3; qubit[3] r; let last = r[-1]; bit[1] c; h r[0:1]; c[-1] = measure last;"), set())
 
+    def test_index_sets(self):
+        src = ("OPENQASM 3.0;\nqubit[4] q;\nbit[4] c;\nh q[{0, 2}];\ncx q[{0, 2}], q[{1, 3}];\n"
+               "let odd = q[{1, -1}];\nbarrier q[{0, 1}], q[3];\nc[{0, 1, 2, 3}] = measure q;\n")
+        self.assertEqual(codes(src), set())
+        found = [x for x in lint("OPENQASM 3;\nqubit[3] q;\nbit[3] c;\nx q[{0, 5}];\nc = measure q;") if x.code != "Q003"]
+        self.assertEqual([(x.code, x.line, x.message) for x in found], [("Q002", 4, "index q[5] out of range (size 3)")])
+        self.assertIn("Q006", codes("OPENQASM 3; qubit[3] q; cx q[{0, 1}], q[{2, 1}];"))
+        self.assertIn("Q015", codes("OPENQASM 3; qubit[3] q; cx q[{0, 1}], q[{0, 1, 2}];"))
+
     def test_let_alias(self):
         src = ("OPENQASM 3.0;\ninclude \"stdgates.inc\";\nbit[3] c;\nqubit[3] _all_qubits;\n"
                "let q = _all_qubits[0:1];\nlet anc = _all_qubits[2];\nh q[0];\ncx q[0], q[1];\nx anc;\n"
