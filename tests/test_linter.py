@@ -298,6 +298,17 @@ class T(unittest.TestCase):
         src = "OPENQASM 3; gate mygate a { h a; } qubit[1] q; bit[1] c; mygate q[0]; c[0] = measure q[0];"
         self.assertEqual(codes(src), set())
 
+    def test_const_expressions_in_sizes_and_indices(self):
+        # the example from the OpenQASM 3 types page: 'z q2[SIZE - 2];'
+        src = ("OPENQASM 3.0;\nconst uint SIZE = 4;\nqubit[SIZE] q2;\nbit[SIZE] c;\n"
+               "z q2[SIZE - 2];\nh q2;\nc = measure q2;\n")
+        self.assertEqual(lint(src), [])
+        src = ("OPENQASM 3.0;\nconst int n = 2;\nconst int m = n + 1;\nqubit[m] q;\nbit[2 * (n - 1) + 1] c;\n"
+               "cx q[{m - 1, 0}], q[0:n - 1];\nc = measure q;\nx q[m];\n")
+        self.assertEqual([(x.code, x.line) for x in lint(src)], [("Q002", 8)])
+        # a name that is not a const is still an operand qasm-lint cannot read
+        self.assertIn("Q010", codes("OPENQASM 3;\nqubit[2] q;\nx q[i];\nmeasure q;\n"))
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)

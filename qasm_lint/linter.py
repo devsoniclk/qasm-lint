@@ -188,6 +188,64 @@ def _operands(text: str) -> List[str]:
     return out + [buf]
 
 
+CONST_TOKEN = re.compile(r"\s*(?:(\d+)|([^\W\d]\w*)|(.))")
+
+
+def _const_int(text: str, consts: Dict[str, int]) -> Optional[int]:
+    """Value of an integer expression built from literals, const names, + - * and parentheses,
+    such as 'SIZE - 2'; None for anything else. OpenQASM 3 evaluates these at compile time."""
+    toks, pos, text = [], 0, text.strip()
+    while pos < len(text):
+        m = CONST_TOKEN.match(text, pos)
+        num, name, op = m.groups()
+        if name is not None and name not in consts or op is not None and op not in "+-*()":
+            return None
+        toks.append(int(num) if num else consts[name] if name else op)
+        pos = m.end()
+    at = 0
+
+    def peek():
+        return toks[at] if at < len(toks) else None
+
+    def atom():
+        nonlocal at
+        t = peek(); at += 1
+        if t == "-":
+            v = atom()
+            return None if v is None else -v
+        if t == "(":
+            v = expr()
+            if v is None or peek() != ")":
+                return None
+            at += 1
+            return v
+        return t if isinstance(t, int) else None
+
+    def term():
+        nonlocal at
+        v = atom()
+        while v is not None and peek() == "*":
+            at += 1
+            w = atom()
+            v = None if w is None else v * w
+        return v
+
+    def expr():
+        nonlocal at
+        v = term()
+        while v is not None and peek() in ("+", "-"):
+            op = peek(); at += 1
+            w = term()
+            v = None if w is None else v + w if op == "+" else v - w
+        return v
+
+    try:
+        v = expr() if toks else None
+    except RecursionError:  # absurdly deep parentheses
+        return None
+    return v if at == len(toks) else None
+
+
 def _qubit(b: Tuple[str, int]) -> str:
     return b[0] if b[0].startswith("$") else f"{b[0]}[{b[1]}]"
 
@@ -222,6 +280,8 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
 
     def resolve(tok: str, line: int, regs: Dict[str, int], kind: str) -> List[Tuple[str, int]]:
         m = OPERAND.fullmatch(tok.strip())
+        if not m:  # an index written with consts, as in 'q[SIZE - 2]' or 'q[0:n-1]'
+            m = OPERAND.fullmatch(fold_index(tok.strip()))
         if not m:
             f.append(Finding("Q010", "error", line, f"cannot parse operand '{tok.strip()}'")); return []
         name, idx, chosen = m.group(1), m.group(2), m.group(5)
@@ -255,6 +315,20 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             if not -n <= i < n:
                 f.append(Finding("Q002", "error", line, f"index {name}[{i}] out of range (size {n})")); return []
         return [seq[i] for i in picks]
+
+    def fold_index(tok: str) -> str:
+        """Rewrite const expressions inside the brackets of an operand as numbers."""
+        m = re.fullmatch(r"(\$\d+|[^\W\d]\w*)\s*\[(.*)\]", tok)
+        if not m:
+            return tok
+        inner = m.group(2).strip()
+        braces = inner.startswith("{") and inner.endswith("}")
+        parts = (inner[1:-1] if braces else inner).split("," if braces else ":")
+        vals = [_const_int(p, consts) for p in parts]
+        if None in vals:
+            return tok
+        body = ", ".join(map(str, vals)) if braces else ":".join(map(str, vals))
+        return f"{m.group(1)}[{{{body}}}]" if braces else f"{m.group(1)}[{body}]"
 
     def declare(name: str, size: int, quantum: bool, line: int) -> None:
         if name in qregs or name in cregs or name in aliases:
@@ -296,17 +370,15 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             classical.add(m.group(3))
             value = (m.group(4) or "").strip()
             if m.group(1) == "const" and m.group(2) in ("int", "uint"):
-                if value.isdigit():
-                    consts[m.group(3)] = int(value)
-                elif value in consts:
-                    consts[m.group(3)] = consts[value]
+                n = _const_int(value, consts)  # 'const int m = n + 1;'
+                if n is not None:
+                    consts[m.group(3)] = n
             continue
-        m = re.fullmatch(r"(?:(input|output)\s+)?(qubit|bit)\s*(?:\[\s*(\d+|[^\W\d]\w*)\s*\])?\s+([^\W\d]\w*)"
+        m = re.fullmatch(r"(?:(input|output)\s+)?(qubit|bit)\s*(?:\[([^\]]*)\])?\s+([^\W\d]\w*)"
                          r"\s*(?:=\s*(.+?)\s*)?;", s)
-        if m and (m.group(2) == "bit" or not (m.group(1) or m.group(5))) \
-                and (m.group(3) is None or m.group(3).isdigit() or m.group(3) in consts):
-            size = m.group(3) or "1"
-            declare(m.group(4), int(size) if size.isdigit() else consts[size], m.group(2) == "qubit", line)
+        size = 1 if m and m.group(3) is None else _const_int(m.group(3), consts) if m else None
+        if m and (m.group(2) == "bit" or not (m.group(1) or m.group(5))) and size is not None and size >= 0:
+            declare(m.group(4), size, m.group(2) == "qubit", line)
             init = m.group(5) or ""
             if not re.match(r"measure\b", init):
                 continue
