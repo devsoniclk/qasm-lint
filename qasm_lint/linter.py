@@ -21,7 +21,10 @@ GATE_ARITY = {"id": 1, "x": 1, "y": 1, "z": 1, "h": 1, "s": 1, "sdg": 1, "t": 1,
 TWO_Q_NS_DEFAULT = 300.0
 ONE_Q_NS_DEFAULT = 35.0
 MEAS_NS_DEFAULT = 1000.0
-SKIP_BLOCK = re.compile(r"^\s*(gate|def|if|for|while|box|cal|defcal)\b")
+SKIP_BLOCK = re.compile(r"^\s*(gate|def|if|for|while|cal|defcal)\b")
+# OpenQASM 3 'box[100ns] { ... }' or 'box { ... }': its body always runs once, inside a timing scope
+BOX = re.compile(r"box\s*(?:\[([^\]]*)\])?\s*\{(.*)\}", re.S)
+BOX_END = "\0box end"  # work item that closes the innermost open box
 # OpenQASM 3 classical declaration, e.g. 'input float[64] theta;' or 'const int n = 3;'
 CLASSICAL = re.compile(r"(?:(const|input|output)\s+)?(bool|int|uint|float|angle|complex|duration|stretch|array)\b"
                        r"\s*(?:\[[^;]*?\])?\s*([^\W\d]\w*)\s*(?:=\s*(.+?))?\s*;")
@@ -341,10 +344,30 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         (qregs if quantum else cregs)[name] = size
         decl_line[name] = line
 
+    acts: List[Tuple[str, int]] = []  # every qubit each statement acts on, in order
+    boxes: List[Tuple[int, Dict[Tuple[str, int], float], Optional[float]]] = []  # open boxes
     work = [(line, s, False) for line, s in reversed(stmts)]
     while work:
         line, s, conditional = work.pop()
+        if s == BOX_END:  # the qubits a box used leave it together, after at least its stated duration
+            mark, before, ns = boxes.pop()
+            inside = set(acts[mark:])
+            if inside:
+                end = max(clock.get(b, 0.0) for b in inside)
+                if ns is not None:
+                    end = max(end, max(before.get(b, 0.0) for b in inside) + ns)
+                for b in inside:
+                    clock[b] = end
+            continue
         if s.startswith(("OPENQASM", "include")):
+            continue
+        box = BOX.fullmatch(s)
+        if box:
+            dur = box.group(1)
+            boxes.append((len(acts), dict(clock), _duration_ns(dur) if dur is not None else None))
+            first = line + s[:box.start(2)].count("\n")
+            work.append((line, BOX_END, conditional))
+            work += [(first + n - 1, b, conditional) for n, b in reversed(_statements(box.group(2), collapse=False))]
             continue
         branch = _branch_body(s)
         if branch is not None:  # check the guarded statements; they may or may not run
@@ -415,6 +438,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                     f.append(Finding("Q014", "error", line,
                                      f"measure writes {len(qs)} qubit(s) into {len(cs)} classical bit(s)"))
             ever_measured = ever_measured or bool(qs)
+            acts += qs
             for b in qs:
                 used.add(b); measured[b] = line; clock[b] = clock.get(b, 0.0) + meas_ns
             continue
@@ -423,6 +447,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
             targets = [t for t in _operands(m.group(2)) if t.strip()]
             bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
             ns = _duration_ns(m.group(1))
+            acts += bits
             if ns is not None:
                 for b in bits:
                     clock[b] = clock.get(b, 0.0) + ns
@@ -431,6 +456,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         if m:
             targets = [t for t in _operands(m.group(2)) if t.strip()] if m.group(2) else []
             bits = [b for t in targets for b in resolve(t, line, qregs, "quantum")] if targets else [(n, i) for n, size in qregs.items() for i in range(size)] + [(p, 0) for p in physical]
+            acts += bits
             if m.group(1) == "reset":
                 for b in bits:
                     used.add(b)
@@ -444,7 +470,8 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
         m = re.fullmatch(r"nop\b\s*(.*?)\s*;", s)
         if m and "nop" not in custom:  # OpenQASM 3.2 'nop q[0];' marks qubits as used and does nothing
             for t in (t for t in _operands(m.group(1)) if t.strip()):
-                used.update(resolve(t, line, qregs, "quantum"))
+                bits = resolve(t, line, qregs, "quantum")
+                used.update(bits); acts += bits  # inside a box, nop keeps the qubit in step
             continue
         controls = 0
         while True:  # OpenQASM 3 gate modifiers: ctrl @, negctrl(n) @, inv @, pow(k) @
@@ -482,6 +509,7 @@ def _lint(src: str, native: Optional[Sequence[str]], t2_us: Optional[float],
                     f.append(Finding("Q006", "error", line, f"'{gate}' uses the same qubit twice"))
                     break
         bits = [b for r in resolved for b in r]
+        acts += bits
         for b in bits:
             used.add(b)
             if b in measured and not conditional:  # a gate conditioned on the result is feed-forward

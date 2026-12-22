@@ -323,6 +323,19 @@ class T(unittest.TestCase):
         self.assertEqual([(x.code, x.line) for x in found], [("Q002", 8)])  # no Q012, Q005, Q011 or Q003
         self.assertEqual(duration_us("OPENQASM 3.2;\nqubit q;\nnop q;\n"), 0.0)
 
+    def test_box_body_is_checked(self):
+        src = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nbox[100ns] {\n  h q[5];\n  c = measure q;\n}\n"
+        # used to be skipped: no Q002, and Q003 and Q009 for qubits that the box measures
+        self.assertEqual([(x.code, x.line) for x in lint(src)], [("Q002", 5)])
+
+    def test_box_timing(self):
+        # the box lasts its stated 2 us, so the x on q[1] after it starts at 2 us
+        src = "OPENQASM 3;\nqubit[2] q;\nbox[2us] {\n  x q[0];\n  nop q[1];\n}\nx q[1];\n"
+        self.assertAlmostEqual(duration_us(src), 2.035)
+        # without a duration the box ends when its slowest qubit does, so q[1] waits for q[0]
+        src = "OPENQASM 3;\nqubit[2] q;\nx q[0];\nbox {\n  x q[0];\n  nop q[1];\n}\nx q[1];\n"
+        self.assertAlmostEqual(duration_us(src), 0.105)
+
     def test_cli_stdin_missing_file_and_native_list(self):
         run = lambda args, inp=None: subprocess.run([sys.executable, "-m", "qasm_lint.cli", *args],
                                                     input=inp, capture_output=True, text=True)
